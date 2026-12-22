@@ -72,13 +72,18 @@ cutonce giong-cai          # một lần, chỉ khi muốn có giọng đọc ti
 cutonce xuong viec\tet     # mở trong trình duyệt; việc mới hay việc đã chọn cảnh đều được
 ```
 
-- Gõ yêu cầu để AI dựng bản đầu, hoặc tự tìm cảnh trong kho rồi bấm Thêm, Thay.
-- Kéo để đổi chỗ, kéo mép để cắt, cắt đôi, nhân đôi, hoàn tác. Mỗi lần sửa chỉ dựng lại đúng đoạn bị đổi.
-- Chữ đè, lời đọc (VieNeu-TTS), phụ đề theo lời, nhạc nền, giữ tiếng gốc.
-- Nhờ AI sửa bằng một câu: một lần gọi, chỉ gửi chữ, hoàn tác được.
-- Xuất video: dựng bản chính cỡ đủ rồi tự kiểm.
+- **Nguồn:** tìm cảnh trong kho, hoặc kéo ảnh, video, nhạc của bạn vào trang.
+- **Mạch chính:** các cảnh nối liền nhau. Kéo để đổi chỗ, kéo mép để cắt, cắt đôi, đổi tốc độ, chuyển cảnh, phóng chậm, chỉnh màu, xoay, lật, mờ dần. Xoá một cảnh thì phần sau dồn lên và các lớp đi theo.
+- **Các lớp:** chữ, ảnh, video chồng, nền màu, nhạc và tiếng động; ẩn, khoá, đổi thứ tự. Nhạc tự nhỏ lại khi có người nói.
+- **Sửa ngay trên hình:** bấm vào chữ hay ảnh để chọn, kéo để dời (hút vào giữa), kéo góc để đổi cỡ, xoay, bấm đúp để sửa chữ.
+- **Giọng đọc và phụ đề:** ghi lời ở từng cảnh, bấm Đọc lời; phụ đề chỉnh được cỡ, màu, phông, vị trí. Thêm phông: bỏ tệp .ttf vào thư mục `phong` trong thư mục kho.
+- **Nhờ AI:** gõ yêu cầu để AI dựng bản đầu hoặc sửa bản đang có. Mỗi lần sửa là một lần gọi, chỉ gửi chữ, hoàn tác được.
+- **Phím tắt:** J K L, I O, S, Delete, Ctrl + C X V D A Z. Danh sách đầy đủ ở nút Phím tắt.
+- **Xuất:** thường hoặc chất lượng cao, rồi tự kiểm màn đen, hình đứng, âm lượng.
 
-Xưởng là một máy chủ nhỏ viết bằng thư viện có sẵn của Python, chỉ nghe trên máy này, không cần Node.js. Chưa có nhiều lớp hình chồng nhau, chuyển cảnh, hiệu ứng, chỉnh tốc độ: những việc đó để cho VideoStudio hoặc CapCut.
+Vì sao nhanh: phim được chia thành mảnh khoảng 3 giây và nhớ theo nội dung, sửa đâu chỉ dựng lại mảnh đó; tiếng trộn riêng nên chỉnh âm lượng không dựng lại hình.
+
+Xưởng là một máy chủ nhỏ viết bằng thư viện có sẵn của Python, chỉ nghe trên máy này, không cần Node.js. Chưa có so với VideoStudio: kho thẻ đồ hoạ động (Remotion) và ô chat nhiều lượt với Claude. Đồ hoạ động vẫn thêm được bằng trang HTML, xem mục "Chữ và đồ hoạ".
 
 ## Đọc hai tầng
 
@@ -110,7 +115,7 @@ Xem `vi-du/dan-y.json`. Mỗi nhịp có `giay`, `loai` (`hinh` hoặc `loi`), `
 - Video HDR (HLG, PQ) được đổi về màu thường, mới thử với hình mẫu, chưa thử với clip iPhone thật. D-Log của DJI chưa được chỉnh màu.
 - Ảnh của các cảnh ứng viên được gửi cho Claude hoặc Antigravity để chọn. Kho có hình không được phép gửi đi thì dùng `--khong-ai`.
 - Thời điểm phụ đề ước theo độ dài chữ, không dò từng từ: lệch vài phần trăm giây, có chỗ tới khoảng 0,3 giây.
-- Chưa có chuyển cảnh, hiệu ứng: đó là việc của VideoStudio hoặc CapCut.
+- Tốc độ dưới 1× lặp lại khung hình, không nội suy thêm khung. Chưa có chuyển động theo điểm mốc (keyframe), xoá phông xanh, phát ngược khi xuất.
 - Công cụ không biết bản quyền. Video của người khác thì bạn phải tự kiểm quyền dùng.
 
 ## Giấy phép

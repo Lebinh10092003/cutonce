@@ -186,7 +186,7 @@ def test_sua_chu_chi_lam_lai_doan_co_chu(viec):
 
 
 def test_doan_html_dung_mot_lan_va_chi_nhan_tep_trong_viec(viec, monkeypatch):
-    import cutonce.dung as D
+    import cutonce.hinh as D
     calls = []
 
     def gia(page, size, fps, secs, out):

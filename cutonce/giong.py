@@ -15,6 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .ban import dai
 from .chung import NO_WINDOW, Loi, chay, thu_muc_du_lieu
 
 MAC_DINH = "Hải Đăng"
@@ -135,11 +136,11 @@ def doc_het(folder: Path, lock: dict, may=None, bao=lambda *_: None) -> int:
     return len(need)
 
 
-def lich(folder: Path, lock: dict, fps: int = 30) -> tuple[list[dict], list[int]]:
+def lich(folder: Path, lock: dict) -> tuple[list[dict], list[int]]:
     """(câu nào phát lúc nào, những nhịp chưa có tiếng). Câu dài hơn cảnh thì tràn sang cảnh sau, câu kế chờ nó xong."""
     out, lost, at, free = [], [], 0.0, 0.0
     for d in lock["doan"]:
-        secs = max(1, round((d["den"] - d["tu"]) * fps)) / fps
+        secs = dai(d)
         if text := (d.get("doc") or "").strip():
             path = tep_doc(folder, text, lock.get("giong") or MAC_DINH)
             if path.exists():
@@ -151,20 +152,6 @@ def lich(folder: Path, lock: dict, fps: int = 30) -> tuple[list[dict], list[int]
                 lost.append(d["nhip"])
         at += secs
     return out, lost
-
-
-def tron(rows: list[dict], total: float, out: Path) -> Path:
-    mix = np.zeros(round(total * HZ) + 1, "float32")
-    for r in rows:
-        a = round(r["tu"] * HZ)
-        part = r["tieng"][: max(0, len(mix) - a)]
-        mix[a:a + len(part)] += part
-    with wave.open(str(out), "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(HZ)
-        w.writeframes((np.clip(mix, -1, 1) * 32767).astype("<i2").tobytes())
-    return out
 
 
 def cum_chu(text: str) -> list[tuple[str, float]]:

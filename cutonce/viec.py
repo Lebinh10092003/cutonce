@@ -246,7 +246,7 @@ Mỗi cảnh trả: o = số; mo_ta = tối đa 22 từ tiếng Việt, thứ nh
         ghi_json(self.tep("duyet.json"), lock)
         ghi_json(self.tep("cat-nhanh.json"), [
             {"src": d["tep"], "out": f"public/media/cutonce/{d['nhip']:02d}-{d['ma']}.mp4", "from": d["tu"], "to": d["den"],
-             "audio": d["loai"] == "loi", **({"loudnorm": True} if d["loai"] == "loi" else {})} for d in lock["doan"] if d["loai"] != "html"])
+             "audio": d["loai"] == "loi", **({"loudnorm": True} if d["loai"] == "loi" else {})} for d in lock["doan"] if d["loai"] != "html" and d["tep"]])
 
     def tom_tat(self) -> str:
         cands = {c["ma"]: c for b in self._uv()["nhip"] for c in b["ung_vien"]}

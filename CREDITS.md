@@ -45,5 +45,5 @@ Văn bản [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/n
 
 ## Xưởng và giọng đọc (bản 0.4)
 
-- **[VideoStudio](https://github.com/Lebinh10092003/VideoStudio)** (Lê Văn Bình): ý tưởng xưởng chỉnh sửa, giọng đọc và cách gọi VieNeu theo lô. Trang xưởng của CutOnce viết mới, không chép mã của Motion Workbench hay video-shotcraft.
+- **[VideoStudio](https://github.com/Lebinh10092003/VideoStudio)** (Lê Văn Bình): ý tưởng xưởng chỉnh sửa, giọng đọc và cách gọi VieNeu theo lô; luật xoá dồn, đánh dấu I/O, mức hạ nhạc khi có người nói. Trang xưởng của CutOnce viết mới, không chép mã của Motion Workbench hay video-shotcraft.
 - **[VieNeu-TTS](https://pypi.org/project/vieneu/)** (gói `vieneu`, Apache-2.0): giọng đọc tiếng Việt. Người dùng tự cài bằng `cutonce giong-cai`, không đóng kèm trong repo này. Mô hình và các giọng có sẵn theo điều khoản riêng trên trang của chúng.

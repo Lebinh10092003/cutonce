@@ -12,21 +12,28 @@ import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from .ai import hoi
-from .chung import FFMPEG, Loi, chay, doc_json
-from .dung import FPS, KHO, dung
+from .chung import FFMPEG, FFPROBE, Loi, chay, doc_json
+from .am import song
+from .ban import CHUYEN, FPS, KHO, chinh, chuyen, dai, doi_lop, kieu_chu, ma, moc, nang_cap, so
+from .chu import ds_phong, ve_lop_chu
+from .dung import do_anh, dung, ma_nguon
 from .giong import MAC_DINH, MAY, doc_het, lich, python_giong
 from .kho import Kho
+from .quet import do as do_video
 from .tim import CO_THAT, bien, tim_hinh, tim_loi
 from .viec import Viec
 
 NHAC = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"}
+ANH = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff"}
+PHIM = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi"}
+TO_NHAT = 8_000_000_000
 KIEU = {".mp4": "video/mp4", ".jpg": "image/jpeg", ".html": "text/html; charset=utf-8", ".json": "application/json; charset=utf-8"}
 KHUON_SUA = {"type": "object", "required": ["doan", "noi"], "properties": {"noi": {"type": "string"}, "doan": {"type": "array", "items": {
     "type": "object", "required": ["goc", "giay", "chu", "doc"], "properties": {
-        "goc": {"type": "integer"}, "giay": {"type": "number"}, "chu": {"type": "string"}, "doc": {"type": "string"},
+        "goc": {"type": "integer"}, "giay": {"type": "number"}, "toc": {"type": "number"}, "chuyen": {"type": "string"}, "chu": {"type": "string"}, "doc": {"type": "string"},
         "tim": {"type": "array", "items": {"type": "string"}}}}}}}
 
 
@@ -38,6 +45,8 @@ class Xuong:
         self.khoa_kho, self.khoa_dung, self.khoa_viec = threading.RLock(), threading.Lock(), threading.Lock()
         self.tin, self.ban = "", 0
         self.nguon: dict[str, dict] = {}
+        self.song: dict[str, list[int]] = {}
+        self.anh_nho: dict[str, bytes] = {}
         self._mo()
 
     def _tin(self, text):
@@ -53,71 +62,136 @@ class Xuong:
 
     def khoa(self) -> dict:
         path = self.viec.tep("duyet.json")
-        return doc_json(path) if path.exists() else {"khung": "9:16", "vua": "tu-dong", "doan": []}
+        lock = nang_cap(doc_json(path) if path.exists() else {"khung": "9:16", "vua": "tu-dong", "doan": []})
+        for d in lock["doan"]:
+            d["nguon"] = ma_nguon(d)
+        return lock
 
-    # --- nguồn: mã mà trang được dùng -> tệp thật ---
-    @staticmethod
-    def _ma(d: dict) -> str:
-        return f"c{d['canh']}" if d.get("canh") is not None else "h" + d["video"].rpartition("#")[0]
-
+    # --- nguồn: mã mà trang được dùng -> tệp thật. c12 = cảnh trong kho, f... = tệp riêng của việc này, m#rrggbb = nền màu, h... = trang HTML ---
     def _nho(self, d: dict) -> dict:
-        key = self._ma(d)
+        key = ma_nguon(d)
         if key not in self.nguon:
+            if key[:1] in "fm":
+                return self._tim_nguon(key)
             row = self.kho.canh([d["canh"]]).get(d["canh"]) if d.get("canh") is not None else None
             lo, hi = bien(self.kho, row) if row is not None else (0, 60)
-            self.nguon[key] = {"canh": d.get("canh"), "video": d["video"], "tep": d["tep"], "ma": d.get("ma", ""), "html": d["loai"] == "html",
-                               "lo": lo, "hi": hi, "dai": row["dur"] if row is not None else 60, "tieng": bool(row["audio"]) if row is not None else False}
+            self.nguon[key] = {"canh": d.get("canh"), "video": d["video"], "tep": d["tep"], "ma": d.get("ma", ""), "html": d["loai"] == "html", "lo": lo, "hi": hi,
+                               "dai": row["dur"] if row is not None else 60, "tieng": bool(row["audio"]) if row is not None else False,
+                               "w": row["w"] if row is not None else 9, "h": row["h"] if row is not None else 16, "kieu": "hinh"}
         return self.nguon[key]
 
-    def _tu_kho(self, key: str) -> dict:
-        if key not in self.nguon:
-            row = self.kho.canh([int(key[1:])]).get(int(key[1:])) if re.fullmatch(r"c\d{1,12}", key) else None
+    def _tim_nguon(self, key: str) -> dict:
+        if key in self.nguon:
+            return self.nguon[key]
+        if re.fullmatch(r"m#[0-9a-fA-F]{6}", key):
+            W, H = KHO[self.khoa()["khung"]]
+            return {"canh": None, "video": key, "tep": "", "ma": "", "html": False, "lo": 0, "hi": 3600, "dai": 3600, "tieng": False, "w": W, "h": H, "kieu": "mau"}
+        if re.fullmatch(r"c\d{1,12}", key):
+            row = self.kho.canh([int(key[1:])]).get(int(key[1:]))
             if row is None:
                 raise Loi("Cảnh này không còn trong kho.")
-            self._nho({"canh": row["id"], "video": row["video"], "tep": row["path"], "loai": "hinh"})
+            return self._nho({"canh": row["id"], "video": row["video"], "tep": row["path"], "loai": "hinh"})
+        m = re.fullmatch(r"f(tep|nhac)/([^/\\]+)", key)
+        path = self.viec.tep(m[1]) / m[2] if m else None
+        if path is None or m[2].startswith(".") or not path.is_file():
+            raise Loi("Không thấy tệp này trong việc. Thêm lại tệp rồi thử tiếp.")
+        ext = path.suffix.lower()
+        if ext in NHAC:
+            info = {"w": 1, "h": 1, "audio": True, "dur": _dai_tieng(path)}
+        else:
+            info = do_anh(path) if ext in (".png", ".jpg") else do_video(path)
+        self.nguon[key] = {"canh": None, "video": f"{key}|{path.stat().st_mtime_ns}", "tep": f"{m[1]}/{m[2]}", "ma": "", "html": False, "lo": 0, "hi": info["dur"], "dai": info["dur"],
+                           "tieng": bool(info["audio"]), "w": info["w"], "h": info["h"], "kieu": "am" if ext in NHAC else "anh" if info.get("anh") else "hinh"}
         return self.nguon[key]
+
+    def _ve_trang(self, key: str, n: dict) -> dict:
+        ten = "Nền màu" if n["kieu"] == "mau" else Path(n["tep"]).name
+        return {"nguon": key, "ten": ten, "html": n["html"], "lo": n["lo"], "hi": n["hi"], "dai_nguon": n["dai"], "co_tieng": n["tieng"], "kieu": n["kieu"]}
 
     # --- trạng thái gửi cho trang ---
     def trang_thai(self) -> dict:
         with self.khoa_kho:
             lock = self.khoa()
+            size = W, H = KHO[lock["khung"]]
             rows, lost = lich(self.viec.folder, lock)
             late = {r["nhip"]: r for r in rows}
-            out = []
+            out, layers = [], []
             for d in lock["doan"]:
-                n = self._nho(d)
-                r = late.get(d["nhip"])
-                out.append({"nguon": self._ma(d), "tu": d["tu"], "den": d["den"], "chu": d.get("chu", ""), "doc": d.get("doc", ""), "giu_tieng": d["loai"] == "loi", "ly_do": d.get("ly_do", ""),
-                            "ten": Path(d["tep"]).name, "html": n["html"], "lo": n["lo"], "hi": n["hi"], "dai": n["dai"], "co_tieng": n["tieng"],
-                            "doc_dai": round(r["den"] - r["tu"], 2) if r else None, "tran": bool(r and r["tran"]), "chua_doc": d["nhip"] in lost})
+                key, r = ma_nguon(d), late.get(d["nhip"])
+                out.append({**self._ve_trang(key, self._nho(d)), **chinh(d), "id": d["id"], "tu": d["tu"], "den": d["den"], "chu": d.get("chu", ""), "doc": d.get("doc", ""), "giu_tieng": d["loai"] == "loi",
+                            "ly_do": d.get("ly_do", ""), "chuyen": d.get("chuyen"), "doc_dai": round(r["den"] - r["tu"], 2) if r else None, "tran": bool(r and r["tran"]), "chua_doc": d["nhip"] in lost})
+            for t in lock["lop"]:
+                clips = []
+                for c in t["clip"]:
+                    if c["loai"] == "chu":
+                        w, h = ve_lop_chu(kieu_chu(c), size, None)
+                        clips.append({**c, "ten": c["chu"], "kho": [round(w / W, 4), round(h / H, 4)]})
+                        continue
+                    n = self._tim_nguon(c["nguon"])
+                    k = min(W / n["w"], H / n["h"])
+                    clips.append({**c, **self._ve_trang(c["nguon"], n), "kho": [round(n["w"] * k / W, 4), round(n["h"] * k / H, 4)]})
+                    clips[-1].pop("tep", None)
+                layers.append({"id": t["id"], "ten": t["ten"], "loai": t["loai"], "an": bool(t.get("an")), "khoa": bool(t.get("khoa")), "clip": clips})
             plan = self.viec.tep("dan-y.json")
-            return {"ten": (doc_json(plan).get("tieu_de") if plan.exists() else "") or self.viec.ten, "khung": lock["khung"], "vua": lock.get("vua", "tu-dong"), "doan": out,
-                    "giong": lock.get("giong") or MAC_DINH, "phu_de": lock.get("phu_de", True), "nhac": lock.get("nhac"), "co_giong": bool(python_giong()) or self.may is not MAY,
+            mine = [f for name in ("tep", "nhac") if self.viec.tep(name).is_dir() for f in sorted(self.viec.tep(name).iterdir()) if f.suffix.lower() in NHAC | PHIM | {".png", ".jpg"} and f.name[:1] != "."]
+            return {"ten": (doc_json(plan).get("tieu_de") if plan.exists() else "") or self.viec.ten, "khung": lock["khung"], "kho_khung": [W, H], "vua": lock.get("vua", "tu-dong"), "doan": out, "lop": layers,
+                    "giong": lock.get("giong") or MAC_DINH, "phu_de": lock.get("phu_de", True), "kieu_phu": lock.get("kieu_phu") or {}, "co_giong": bool(python_giong()) or self.may is not MAY,
+                    "phong": list(ds_phong()), "tep_rieng": [{"nguon": f"f{f.parent.name}/{f.name}", "ten": f.name, "kieu": "am" if f.suffix.lower() in NHAC else "anh" if f.suffix.lower() in ANH else "hinh"} for f in mine],
                     "kho": self.kho.dem(), "co_ban": self.viec.tep("ban-dung.mp4").exists()}
 
     def luu(self, data: dict) -> dict:
         """Nhận bản của trang, kiểm từng số rồi ghi. Không tin bất cứ thứ gì ngoài mã nguồn và các con số."""
-        if data.get("khung") not in KHO or data.get("vua") not in ("tu-dong", "phu", "mo") or not isinstance(data.get("doan"), list) or len(data["doan"]) > 400:
+        if data.get("khung") not in KHO or data.get("vua") not in ("tu-dong", "phu", "mo") or not isinstance(data.get("doan"), list) or len(data["doan"]) > 1000 or not isinstance(data.get("lop", []), list) or len(data.get("lop", [])) > 40:
             raise Loi("Bản gửi lên không đúng khuôn.")
-        doan = []
+        doan, layers, ids = [], [], set()
         with self.khoa_kho:
             for i, x in enumerate(data["doan"], 1):
-                n = self._tu_kho(str(x["nguon"]))
+                key = str(x["nguon"])
+                n = self._tim_nguon(key)
+                if n["kieu"] == "am":
+                    raise Loi("Tệp âm thanh không nằm được trên mạch chính. Đặt nó ở lớp âm thanh.")
                 tu, den = float(x["tu"]), float(x["den"])
                 tu = min(max(0.0, tu), max(0.0, n["dai"] - .2))
-                den = min(max(tu + .2, den), n["dai"])
-                if den - tu < .15:
-                    raise Loi(f"Đoạn {i} quá ngắn.")
+                den = min(max(tu + .1, den), n["dai"])
+                if not den - tu >= .05:
+                    raise Loi(f"Cảnh {i} quá ngắn.")
                 keep = bool(x.get("giu_tieng")) and n["tieng"]
-                doan.append({"nhip": i, "loai": "html" if n["html"] else "loi" if keep else "hinh", "ly_do": str(x.get("ly_do", ""))[:200], "chu": str(x.get("chu", "")).strip()[:200],
-                             "doc": str(x.get("doc", "")).strip()[:1200], "doi_diem_vao": 0, "ma": n["ma"] or f"{i}", "canh": n["canh"], "video": n["video"], "tep": n["tep"],
-                             "tu": round(tu, 3), "den": round(den, 3), "loi": self.kho.loi_trong(n["video"], tu, den)[:160] if n["canh"] is not None else ""})
-            music, ask = None, data.get("nhac")
-            if isinstance(ask, dict):
-                name = Path(str(ask.get("tep", ""))).name  # chỉ nhận tệp đã nằm trong thư mục nhạc của việc này
-                if name and self.viec.tep("nhac/" + name).is_file():
-                    music = {"tep": "nhac/" + name, "to": min(1.0, max(0.0, float(ask.get("to", .12))))}
-            self.viec.ghi_khoa({"khung": data["khung"], "vua": data["vua"], "giong": str(data.get("giong") or MAC_DINH)[:60], "phu_de": bool(data.get("phu_de", True)), "nhac": music, "doan": doan})
+                d = {"id": ma(x, ids, "d"), "nhip": i, "loai": "html" if n["html"] else "loi" if keep else "hinh", "ly_do": str(x.get("ly_do", ""))[:200], "chu": str(x.get("chu", "")).strip()[:200],
+                     "doc": str(x.get("doc", "")).strip()[:1200], "doi_diem_vao": 0, "ma": n["ma"] or f"{i}", "canh": n["canh"], "video": n["video"], "tep": n["tep"], "nguon": key,
+                     "tu": round(tu, 3), "den": round(den, 3), "loi": self.kho.loi_trong(n["video"], tu, den)[:160] if n["canh"] is not None else "", **chinh(x)}
+                if n["html"]:
+                    d.pop("toc", None)
+                if (c := chuyen(x)) and i > 1:
+                    d["chuyen"] = {**c, "dai": round(min(c["dai"], dai(d) * .8), 3)}
+                doan.append(d)
+            for t in data.get("lop", []):
+                kind, clips = "am" if t.get("loai") == "am" else "hinh", []
+                for x in list(t.get("clip", []))[:1000]:
+                    c = {"id": ma(x, ids, "l"), "bat": round(min(7200.0, max(0.0, float(x["bat"]))), 3), "dai": round(min(3600.0, max(0.1, float(x["dai"]))), 3), **chinh(x)}
+                    if x.get("loai") == "chu":
+                        if kind == "am":
+                            raise Loi("Chữ không đặt được trên lớp âm thanh.")
+                        clips.append({**c, "loai": "chu", **kieu_chu(x)})
+                        continue
+                    key = str(x["nguon"])
+                    n = self._tim_nguon(key)
+                    if (kind == "am") != (n["kieu"] == "am") and not (kind == "am" and n["tieng"]):
+                        raise Loi("Tệp này không hợp với lớp đang đặt.")
+                    c.update(loai="am" if kind == "am" else "hinh", nguon=key, video=n["video"], tep=n["tep"], tu=round(min(max(0.0, float(x.get("tu", 0))), max(0.0, n["dai"] - .1)), 3))
+                    if x.get("hieu") in ("mo", "truot", "phong"):
+                        c["hieu"] = x["hieu"]
+                    for flag in ("het", "lap", "nhuong"):
+                        if x.get(flag) and kind == "am":
+                            c[flag] = True
+                    if x.get("giu_tieng") and n["tieng"]:
+                        c["giu_tieng"] = True
+                    if not c.get("lap") and n["kieu"] not in ("anh", "mau"):
+                        c["dai"] = round(max(.1, min(c["dai"], (n["dai"] - c["tu"]) / c.get("toc", 1))), 3)
+                    clips.append(c)
+                layers.append({"id": ma(t, ids, "t"), "ten": str(t.get("ten") or "Lớp")[:40], "loai": kind, **({"an": True} if t.get("an") else {}), **({"khoa": True} if t.get("khoa") else {}), "clip": clips})
+            k = data.get("kieu_phu") if isinstance(data.get("kieu_phu"), dict) else {}
+            style = {"co": round(so(k, "co", {"co": (1, .5, 2.5)}), 3), "cao": round(so(k, "cao", {"cao": (.78, .05, .95)}), 3), "mau": kieu_chu(k)["mau"], "phong": str(k.get("phong", ""))[:80]} if k else {}
+            self.viec.ghi_khoa({"khung": data["khung"], "vua": data["vua"], "giong": str(data.get("giong") or MAC_DINH)[:60], "phu_de": bool(data.get("phu_de", True)), "kieu_phu": style, "lop": layers, "doan": doan})
         self.ban += 1
         return self.trang_thai()
 
@@ -165,15 +239,18 @@ class Xuong:
             lock = self.khoa()  # lấy lại bản mới nhất: người dùng có thể đã sửa trong lúc máy đọc
             rows = {r["nhip"]: r for r in lich(self.viec.folder, lock)[0]}
             longer = 0
-            for d in lock["doan"]:
+            for i, d in enumerate(lock["doan"]):
                 if d["nhip"] not in rows:
                     continue
-                lack = rows[d["nhip"]]["den"] - rows[d["nhip"]]["tu"] + .2 - (d["den"] - d["tu"])
+                toc = d.get("toc", 1)
+                lack = (rows[d["nhip"]]["den"] - rows[d["nhip"]]["tu"] + .2 - dai(d)) * toc
                 if lack > .02:
-                    src = self._nho(d)
+                    src, was = self._nho(d), dai(d)
                     after = max(0.0, min(lack, src["hi"] - d["den"]))
                     before = max(0.0, min(lack - after, d["tu"] - src["lo"]))
+                    end = moc(lock)[i] / FPS + was
                     d["den"], d["tu"] = round(d["den"] + after, 3), round(d["tu"] - before, 3)
+                    doi_lop(lock, end, dai(d) - was)
                     longer += after + before > .02
             self.viec.ghi_khoa(lock)
             self.ban += 1
@@ -187,7 +264,7 @@ class Xuong:
             lines = []
             for i, d in enumerate(lock["doan"], 1):
                 src, card = self._nho(d), json.loads((cards[d["canh"]]["card"] if d.get("canh") in cards else None) or "{}")
-                lines.append(f"{i}. {d['den'] - d['tu']:.1f}s (tối đa {src['hi'] - src['lo']:.1f}s) | hình: {card.get('mo_ta') or d.get('ly_do') or Path(d['tep']).stem} | chữ đè: {d.get('chu') or '-'} | lời đọc: {d.get('doc') or '-'}")
+                lines.append(f"{i}. {dai(d):.1f}s (tối đa {(src['hi'] - src['lo']) / d.get('toc', 1):.1f}s) | tốc độ {d.get('toc', 1):g} | chuyển vào: {(d.get('chuyen') or {}).get('kieu', '-')} | hình: {card.get('mo_ta') or d.get('ly_do') or Path(d['tep']).stem} | chữ đè: {d.get('chu') or '-'} | lời đọc: {d.get('doc') or '-'}")
             n = len(lines)
 
             def kiem(data):
@@ -200,6 +277,7 @@ class Xuong:
             self._tin("AI đang sửa")
             data = hoi(self.kho, self.viec.ten, "sua", list(tools), f"""Sửa dòng thời gian của video theo yêu cầu. Trả TOÀN BỘ dòng thời gian mới, theo thứ tự phát.
 goc = số của đoạn cũ được giữ; goc = 0 là cảnh mới. giay = độ dài. chu = chữ đè, doc = lời đọc (tối đa 4 chữ mỗi giây); "" là không có.
+toc = tốc độ phát, 1 là thường (0.1-8). chuyen = kiểu chuyển từ cảnh trước vào: {", ".join(CHUYEN)}; "" là cắt thẳng.
 tim = chỉ ghi khi cần tìm cảnh khác trong kho: 2 câu tả thứ camera thấy, một tiếng Việt một tiếng Anh. Đoạn nào yêu cầu không nhắc tới thì giữ nguyên từng chữ.
 noi = một câu ngắn nói đã đổi gì.
 
@@ -208,13 +286,17 @@ YÊU CẦU: {ask.strip()[:2000]}
 DÒNG THỜI GIAN:
 """ + "\n".join(lines), KHUON_SUA, kiem, self.viec._san())
             now, out, lost = self.trang_thai()["doan"], [], []
-            used = {d["canh"] for d in lock["doan"]}
-            for k, x in enumerate(data["doan"], 1):
+            used, seen = {d["canh"] for d in lock["doan"]}, set()
+            for x in data["doan"]:
                 base = dict(now[x["goc"] - 1]) if x["goc"] else {"giu_tieng": False, "ly_do": ""}
+                if x["goc"] in seen or not x["goc"]:
+                    base.pop("id", None)
+                seen.add(x["goc"])
+                toc = min(8.0, max(.1, float(x.get("toc") or base.get("toc", 1))))
                 want = [t for t in x.get("tim") or [] if t.strip()]
                 if want:
                     with self.khoa_kho:
-                        found = tim_hinh(self.kho, self._mat(), want, x["giay"], 1, tranh=used)
+                        found = tim_hinh(self.kho, self._mat(), want, x["giay"] * toc, 1, tranh=used)
                     if not found or found[0]["tho"] < CO_THAT:
                         lost.append(want[0])
                         if not x["goc"]:
@@ -222,12 +304,13 @@ DÒNG THỜI GIAN:
                     else:
                         c = found[0]
                         used.add(c["canh"])
-                        src = self._nho({**c, "loai": "hinh"})
-                        base.update(nguon=f"c{c['canh']}", tu=c["tu"], den=c["den"], ten=Path(c["tep"]).name, html=False, lo=src["lo"], hi=src["hi"], dai=src["dai"], co_tieng=src["tieng"], ly_do="AI tìm: " + want[0][:80])
-                elif abs(x["giay"] - (base["den"] - base["tu"])) > .06:
-                    base["den"] = min(base["hi"], base["tu"] + x["giay"])
-                    base["tu"] = max(base["lo"], min(base["tu"], base["den"] - x["giay"]))
-                base.update(chu=str(x.get("chu") or "").strip("- "), doc=str(x.get("doc") or "").strip("- "))
+                        base.update(self._ve_trang(f"c{c['canh']}", self._nho({**c, "loai": "hinh"})), tu=c["tu"], den=c["den"], ly_do="AI tìm: " + want[0][:80])
+                elif abs(x["giay"] - (base["den"] - base["tu"]) / base.get("toc", 1)) > .06 or toc != base.get("toc", 1):
+                    base["den"] = min(base["hi"], base["tu"] + x["giay"] * toc)
+                    base["tu"] = max(base["lo"], min(base["tu"], base["den"] - x["giay"] * toc))
+                base.update(chu=str(x.get("chu") or "").strip("- "), doc=str(x.get("doc") or "").strip("- "), toc=toc)
+                if "chuyen" in x:
+                    base["chuyen"] = {"kieu": x["chuyen"], "dai": (base.get("chuyen") or {}).get("dai", .5)} if x["chuyen"] in CHUYEN else None
                 out.append(base)
             return {"doan": out, "noi": data["noi"] + (f" Kho không có cảnh: {'; '.join(lost)}." if lost else "")}
 
@@ -254,30 +337,77 @@ DÒNG THỜI GIAN:
             self.ban += 1
             return {**self.trang_thai(), "noi": f"Xong bản đầu. Kho thiếu cảnh cho nhịp {', '.join(lost)}." if lost else "Xong bản đầu."}
 
-    def xuat(self) -> dict:
+    def xuat(self, cao: bool = False) -> dict:
         with self.khoa_dung:
             if self.khoa()["doan"] and any((d.get("doc") or "").strip() for d in self.khoa()["doan"]):
                 doc_het(self.viec.folder, self.khoa(), self.may, self._tin)
             self._tin("Đang dựng bản chính")
-            done = dung(self.viec)
+            done = dung(self.viec, cao=cao)
             return {"loi": done["loi"], "giay_lam": done["giay_lam"], "tep": "/tep/ban-dung.mp4?" + str(time.time_ns()), "o_dau": done["tep"]}
 
-    def nhan_nhac(self, name: str, body: bytes) -> dict:
+    def nhan_tep(self, name: str, stream, size: int) -> dict:
+        """Tệp riêng người dùng kéo vào: ghi thẳng ra đĩa từng khúc (video vài GB không nằm trong bộ nhớ), đọc thử rồi mới nhận."""
         ext = Path(name).suffix.lower()
-        if ext not in NHAC:
-            raise Loi("Nhạc phải là mp3, wav, m4a, aac, ogg hoặc flac.")
-        folder = self.viec.tep("nhac")
+        if ext not in NHAC | ANH | PHIM:
+            raise Loi(f"Chưa đọc được loại tệp {ext or 'này'}. Nhận video mp4, mov, mkv, webm, avi; ảnh png, jpg, webp; nhạc mp3, wav, m4a, ogg, flac.")
+        folder = self.viec.tep("tep")
         folder.mkdir(parents=True, exist_ok=True)
-        out = folder / (re.sub(r"[^\w .-]", "_", Path(name).stem)[:60] + ext)
-        out.write_bytes(body)
-        if chay([FFMPEG, "-v", "error", "-nostdin", "-t", "1", "-i", out, "-map", "0:a:0", "-f", "null", "-"], 60).returncode:
-            out.unlink()
-            raise Loi(f"Không đọc được tiếng trong {name}.")
+        if shutil.disk_usage(folder).free < size + 500_000_000:
+            raise Loi("Ổ đĩa không đủ chỗ cho tệp này.")
+        stem = re.sub(r"[^\w -]", "_", Path(name).stem).strip()[:60] or "tep"
+        part = folder / f".{secrets.token_hex(4)}{ext}"
+        try:
+            with open(part, "wb") as f:
+                left = size
+                while left > 0:
+                    chunk = stream.read(min(1 << 20, left))
+                    if not chunk:
+                        raise Loi("Tệp gửi lên bị đứt giữa chừng.")
+                    f.write(chunk)
+                    left -= len(chunk)
+            if ext in ANH:
+                from PIL import Image, ImageOps
+                try:
+                    with Image.open(part) as raw:
+                        img = ImageOps.exif_transpose(raw)
+                        img.thumbnail((4096, 4096))
+                        clear = img.mode in ("RGBA", "LA", "PA") or "transparency" in img.info
+                        ext, img = (".png", img.convert("RGBA")) if clear else (".jpg", img.convert("RGB"))
+                except (OSError, ValueError) as error:
+                    raise Loi(f"Không đọc được ảnh {name}.") from error
+                part.unlink()
+                part = part.with_suffix(ext)
+                img.save(part, **({} if clear else {"quality": 95}))
+            elif ext in NHAC:
+                _dai_tieng(part)
+            else:
+                do_video(part)
+            out, k = folder / (stem + ext), 2
+            while out.exists():
+                out, k = folder / f"{stem} {k}{ext}", k + 1
+            part.replace(out)
+        finally:
+            part.unlink(missing_ok=True)
+        with self.khoa_kho:
+            key = f"ftep/{out.name}"
+            return {**self.trang_thai(), "moi": self._ve_trang(key, self._tim_nguon(key))}
+
+    def xoa_tep(self, key: str) -> dict:
         lock = self.khoa()
-        lock["nhac"] = {"tep": f"nhac/{out.name}", "to": (lock.get("nhac") or {}).get("to", .12)}
-        self.viec.ghi_khoa(lock)
-        self.ban += 1
+        if any(c.get("nguon") == key for c in [*lock["doan"], *(c for t in lock["lop"] for c in t["clip"])]):
+            raise Loi("Tệp đang dùng trong video. Bỏ nó khỏi dòng thời gian trước.")
+        n = self._tim_nguon(key)
+        if key[:1] == "f":
+            self.viec.tep(n["tep"]).unlink(missing_ok=True)
+            self.nguon.pop(key, None)
         return self.trang_thai()
+
+    def hinh_song(self, key: str) -> list[int]:
+        if key not in self.song:
+            n = self._tim_nguon(key)
+            path = Path(n["tep"]) if Path(n["tep"]).is_absolute() else self.viec.tep(n["tep"])
+            self.song[key] = song(str(path)) if n["tieng"] else []
+        return self.song[key]
 
     def tep(self, name: str) -> Path | None:
         if re.fullmatch(r"xem-[0-9a-f]+\.mp4", name):
@@ -285,9 +415,34 @@ DÒNG THỜI GIAN:
         return self.viec.tep(name) if name == "ban-dung.mp4" else None
 
     def anh(self, key: str) -> bytes | None:
+        """Ảnh nhỏ: của cảnh thì có sẵn trong kho, của tệp riêng thì lấy một khung rồi nhớ lại."""
+        if re.fullmatch(r"c\d{1,12}", key):
+            with self.khoa_kho:
+                row = self.kho.canh([int(key[1:])]).get(int(key[1:]))
+            return row["thumb"] if row is not None else None
+        if key[:1] != "f":
+            return None
         with self.khoa_kho:
-            row = self.kho.canh([int(key)]).get(int(key)) if key.isdigit() and len(key) < 13 else None
-        return row["thumb"] if row is not None else None
+            n = self._tim_nguon(key)
+        if n["kieu"] == "am":
+            return None
+        if key not in self.anh_nho:
+            self.anh_nho[key] = chay([FFMPEG, "-v", "error", "-nostdin", *(["-ss", f"{min(1.0, n['dai'] / 3):.2f}"] if n["kieu"] == "hinh" else []), "-i", self.viec.tep(n["tep"]), "-frames:v", "1",
+                                      "-vf", "scale=320:320:force_original_aspect_ratio=decrease", "-f", "image2pipe", "-c:v", "mjpeg", "-"], 60).stdout
+        return self.anh_nho[key] or None
+
+
+def _dai_tieng(path: Path) -> float:
+    done = chay([FFPROBE, "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_name:format=duration", "-of", "default=nk=1:nw=1", path], 60)
+    out = done.stdout.decode("utf-8", "replace").split()
+    try:
+        return float(out[-1]) if len(out) >= 2 else _hong(path)
+    except ValueError:
+        return _hong(path)
+
+
+def _hong(path: Path):
+    raise Loi(f"Không đọc được tiếng trong {path.name}.")
 
 
 def tao_may_chu(x: Xuong, cong: int = 0) -> tuple[ThreadingHTTPServer, str]:
@@ -333,8 +488,10 @@ def tao_may_chu(x: Xuong, cong: int = 0) -> tuple[ThreadingHTTPServer, str]:
                     return self._json(x.trang_thai())
                 if path == "/api/tin":
                     return self._json({"tin": x.tin})
-                if path.startswith("/anh/") and (data := x.anh(path[5:])):
+                if path.startswith("/anh/") and (data := x.anh(unquote(path[5:]))):
                     return self._tra(200, data, KIEU[".jpg"], "max-age=86400")
+                if path.startswith("/song/"):
+                    return self._json(x.hinh_song(unquote(path[6:])))
                 if path.startswith("/tep/") and (file := x.tep(path[5:])) and file.is_file():
                     return self._tep(file)
                 self._tra(404, b"", "text/plain")
@@ -375,17 +532,20 @@ def tao_may_chu(x: Xuong, cong: int = 0) -> tuple[ThreadingHTTPServer, str]:
         def do_POST(self):
             if not self._nha():
                 return
-            size = int(self.headers.get("Content-Length") or 0)
-            if not secrets.compare_digest(self.headers.get("X-CutOnce") or "", khoa) or size > 80_000_000:
+            size, url = int(self.headers.get("Content-Length") or 0), urlsplit(self.path)
+            if not secrets.compare_digest(self.headers.get("X-CutOnce") or "", khoa) or size < 0 or size > (TO_NHAT if url.path == "/api/tep" else 20_000_000):
                 self.close_connection = True
                 return self._tra(403, b"", "text/plain")
-            body = self.rfile.read(size)
-            url = urlsplit(self.path)
             try:
-                if url.path == "/api/nhac":
-                    return self._json(x.nhan_nhac(parse_qs(url.query).get("ten", ["nhac.mp3"])[0], body))
+                if url.path == "/api/tep":
+                    try:
+                        return self._json(x.nhan_tep(parse_qs(url.query).get("ten", [""])[0], self.rfile, size))
+                    except Loi:
+                        self.close_connection = True  # phần thân có thể chưa đọc hết
+                        raise
+                body = self.rfile.read(size)
                 data = json.loads(body or b"{}")
-                viec = {"/api/luu": lambda: x.luu(data), "/api/xem": x.xem_thu, "/api/doc": x.doc, "/api/xuat": x.xuat, "/api/giong": lambda: {"giong": x.may.ds()},
+                viec = {"/api/luu": lambda: x.luu(data), "/api/xem": x.xem_thu, "/api/doc": x.doc, "/api/xuat": lambda: x.xuat(bool(data.get("cao"))), "/api/xoa-tep": lambda: x.xoa_tep(str(data["nguon"])), "/api/giong": lambda: {"giong": x.may.ds()},
                         "/api/tim": lambda: x.tim(str(data["cau"]), float(data.get("giay", 1)), bool(data.get("loi"))),
                         "/api/ai": lambda: x.nho_ai(str(data["yeu_cau"])), "/api/tao": lambda: x.tao(str(data["de_bai"]), float(data.get("giay", 30)))}.get(url.path)
                 self._json(viec() if viec else {"loi_chung": "không có lệnh này"}, 200 if viec else 404)

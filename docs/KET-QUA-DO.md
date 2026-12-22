@@ -149,3 +149,20 @@ Chênh lệch 1–2 điểm nằm trong mức ngẫu nhiên. Cái giá: máy đa
 | Xuất bản chính 1080×1920, 40 giây | 39 giây |
 | Đọc 6,4 giây lời | 7,9 giây |
 | Phụ đề lệch so với mốc từng từ của Whisper | trung vị 0,04 giây, lớn nhất 0,29 (mới đo 8 cụm) |
+
+
+# Bản 0.5: nhiều lớp, sửa trên hình
+
+Đo ngày 23/12/2026, cùng máy (2 lõi, không card). Phim 20 cảnh, 40 giây, 10 lớp chữ, 3 chuyển cảnh, 1080×1920.
+
+| Việc | Tới khi có bản xem thử mới |
+|---|---|
+| Sửa chữ, dời chữ | 1,4–1,5 giây |
+| Chỉnh màu một cảnh | 1,8 giây |
+| Chỉnh âm lượng (phim 16 giây) | 0,5 giây, không dựng lại hình |
+| Xem thử lần đầu | 10,0 giây |
+| Xuất thường / chất lượng cao | 37 / 38 giây (23 / 46 MB) |
+
+Chỗ nối giữa các mảnh: so từng khung với bản dựng liền một mạch, nguồn 25, 29,97, 30 và 60 hình/giây ở tốc độ 0,5×, 1×, 1,7×: 0 khung lệch.
+
+Chưa so trực tiếp thời gian với VideoStudio trên cùng một phim.
