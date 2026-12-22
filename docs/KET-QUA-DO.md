@@ -1,0 +1,49 @@
+# Kết quả đo
+
+Đo ngày 22/12/2026 trên máy Linux 2 lõi, không card đồ hoạ. PC có card NVIDIA sẽ nhanh hơn; con số cụ thể phải đo lại.
+
+## Tìm cảnh theo hình
+
+Bộ UCF101-subset: 405 clip thật, 10 loại hành động, mỗi loại một câu tả. Số là tỷ lệ cảnh đúng loại trong 5 và 10 cảnh đầu, trung bình 10 loại (`scripts/do_tim.py`).
+
+| Mô hình | Câu tiếng Việt | Câu tiếng Anh |
+|---|---|---|
+| **SigLIP 2 base, phần chữ fp16 (repo dùng)** | **98% / 95%** | 90% / 90% |
+| SigLIP 2 base, phần chữ int8 | 74% / 75% | 90% / 90% |
+| SigLIP 2 base, phần hình int8 | 80% / 78% | 76% / 76% |
+| OpenCLIP ViT-B/32 laion2b (để so sánh) | 10% / 11% | 84% / 87% |
+
+Phải đo trên kho **chỉ có** bộ này: thêm video ghép không nhãn vào cùng kho thì chúng bị tính là sai dù hình đúng (đã gặp: 98% tụt còn 70%).
+
+Bộ có 10 loại nên chọn bừa cũng được khoảng 10%.
+
+Điểm yếu: câu "a basketball player dunking" ra 0% đúng. Máy tìm được sân bóng rổ, không phân biệt được úp rổ với ném rổ thường vì chỉ nhìn một khung. Đây là bộ dễ (mỗi clip một việc), kho thật sẽ khó hơn.
+
+## Tách cảnh
+
+6 video nối từ 120 clip, 114 chỗ cắt biết trước (`scripts/do_tach_canh.py`): thấy 113, sót 1, báo thừa 1. Chỉ có cắt thẳng; chuyển cảnh mờ dần chưa thử. Bộ lọc `scene` của ffmpeg cũng cho kết quả tương đương (116 chỗ), nên phần này không phải là chỗ cải tiến.
+
+## Đọc một video 1080p dài 6 phút
+
+| Cách | Giây |
+|---|---|
+| Chỉ giải mã, không làm gì | 70 |
+| `cutonce`: giải mã + tách cảnh + đo + ảnh đại diện | 72 |
+| `cutonce`: tính vector 120 cảnh | 43 |
+| Quy trình nhiều lượt để so sánh (tách cảnh 74, tiếng 1,5, 96 khung 29, đo chuyển động 77), chưa gồm vector và chép lời | 181 |
+
+Nạp 405 clip ngắn (0,6 giờ) lần đầu: 203 giây. Chạy lại khi không có gì mới: 0,2 giây.
+
+## Kho lớn (giả lập)
+
+2.000 video, 90.000 cảnh, 60.000 câu (`scripts/do_kho_lon.py`): tệp kho 1,2 GB; nạp vector 0,4 giây; mỗi nhịp tìm 66 ms; tìm theo lời 37 ms. Đây là vector ngẫu nhiên: chỉ đo tốc độ.
+
+## Chép lời tiếng Việt
+
+3 video ghép 24 câu của bộ FLEURS, mô hình `small` trên CPU: 258 giây tiếng mất 64 giây (gồm tải mô hình). 6/6 câu tìm ra đúng chỗ, dù máy nghe sai nhiều chữ ("vụ nổ gắt lớn"). Nên dùng `turbo` khi có card.
+
+## Một việc trọn vẹn
+
+6 nhịp, 36 ứng viên, 2 tấm ảnh ghép. Dựng 13 giây 1080×1920 lần đầu 8,9 giây; đổi một cảnh 2,0 giây; không đổi gì 0,5 giây. AI (ở đây là Claude trong phiên chat) từ chối cả 6 ứng viên của nhịp "úp rổ" vì không có cú úp rổ nào: quy trình báo thiếu cảnh thay vì lấy bừa.
+
+Token cho một video 6 nhịp, **ước tính** theo cỡ ảnh và độ dài chữ, chưa đo bằng tài khoản thật: khoảng 6.000–8.000 khi mọi cảnh đều mới, khoảng 2.000 khi các cảnh đã có thẻ, chưa kể phần mở đầu cố định của mỗi lần gọi CLI.

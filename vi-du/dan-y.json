@@ -1,0 +1,12 @@
+{
+  "tieu_de": "Một ngày thể thao",
+  "khung": "9:16",
+  "nhip": [
+    {"giay": 1.5, "loai": "hinh", "y": "Cú úp rổ, mở đầu mạnh", "tim": ["cầu thủ nhảy lên úp rổ", "a basketball player jumping to dunk"], "phai_co": ["thấy rổ"]},
+    {"giay": 2, "loai": "hinh", "y": "Tập trung ngắm bắn cung", "tim": ["cận cảnh người giương cung ngắm bắn", "close-up of a person drawing a bow"], "phai_co": ["thấy cây cung"]},
+    {"giay": 2.5, "loai": "hinh", "y": "Thăng bằng trên xà", "tim": ["vận động viên thể dục trên cầu thăng bằng", "a gymnast on a balance beam"]},
+    {"giay": 2, "loai": "hinh", "y": "Ném bóng chày", "tim": ["cầu thủ ném bóng chày trên sân", "a baseball pitcher throwing on the mound"]},
+    {"giay": 2, "loai": "hinh", "y": "Dùng sức: đẩy tạ", "tim": ["người đàn ông nằm đẩy tạ trong phòng tập", "a man doing bench press in a gym"], "loai_tru": ["mờ"]},
+    {"giay": 3, "loai": "hinh", "y": "Kết: đoàn diễu hành", "tim": ["đội kèn mặc đồng phục diễu hành trên đường phố", "a marching band in uniform parading on a street"]}
+  ]
+}

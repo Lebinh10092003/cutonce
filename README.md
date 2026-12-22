@@ -1,0 +1,86 @@
+# CutOnce
+
+*Read once. Pick once. Cut once.*
+
+Turn thousands of source videos into one edited video, using local search and the AI plans you already have. The commands and docs are in Vietnamese for now.
+
+**License:** source-available. Free for noncommercial use ([PolyForm Noncommercial 1.0.0](LICENSE.md)); [commercial use needs a paid license](COMMERCIAL.md).
+
+Đọc kho hàng nghìn video **một lần**, tìm cảnh bằng câu tiếng Việt, để AI chọn **một lượt**, bạn duyệt một bảng, máy dựng và chỉ làm lại đoạn bị đổi.
+
+Không có API trả phí nào. Phần đọc, tìm và dựng chạy trên máy. Phần cần AI dùng gói Claude và Antigravity đã đăng nhập; mọi khoá API bị gỡ khỏi các lần gọi AI.
+
+## Cài (Windows)
+
+Cần Python 3.10 trở lên và FFmpeg trong PATH.
+
+```powershell
+git clone <địa chỉ repo này> cutonce
+cd cutonce
+py -m venv .venv
+.venv\Scripts\activate
+pip install -e ".[loi]"
+```
+
+Có card NVIDIA thì tính vector bằng card, nhanh hơn nhiều:
+
+```powershell
+pip uninstall -y onnxruntime
+pip install onnxruntime-gpu
+```
+
+Card khác trên Windows: thay `onnxruntime-gpu` bằng `onnxruntime-directml`. Lần chạy đầu tải mô hình (khoảng 970 MB), sau đó không cần mạng.
+
+## Dùng
+
+```powershell
+cutonce nap "D:\Video nguon"          # đọc kho; bị ngắt thì chạy lại là làm tiếp
+cutonce loi                           # chép lời (chỉ cần khi clip có người nói)
+cutonce tim "em bé đang bò trên sàn"  # tìm thử, 0 token
+
+cutonce dan-y viec\tet "Video 30 giây về không khí Tết ở chợ hoa" --giay 30
+cutonce chon viec\tet                 # tìm, AI xem ảnh ghép, chọn một lượt
+#   mở viec\tet\bang-chon.html, bấm đổi cảnh nếu muốn, chép lệnh ở cuối trang
+cutonce duyet viec\tet --doi 3=3c
+cutonce dung viec\tet --giong giong.wav --nhac nhac.mp3
+cutonce so                            # kho có gì, mỗi việc tốn bao nhiêu token
+```
+
+Hết hạn mức gói giữa chừng: `cutonce chon viec\tet --khong-ai` chọn bằng điểm của máy, không tốn token nào.
+
+| Lệnh | AI | Ghi ra |
+|---|---|---|
+| `nap`, `loi`, `tim` | không | kho SQLite trong `%LOCALAPPDATA%\CutOnce` (đổi bằng `CUTONCE_DIR`) |
+| `dan-y` | 1 lần gọi Claude | `dan-y.json`, sửa tay được |
+| `chon` | 1 lần gọi cho mỗi 60 cảnh **chưa từng xem**, cộng 1 lần chọn | `ung-vien.json`, `chon.json`, `bang-chon.html` |
+| `duyet` | không | `duyet.json` (bản khoá), `cat-nhanh.json` (cho VideoStudio) |
+| `dung` | không | `ban-dung.mp4`, `kiem.json`, `kiem.jpg` |
+
+Câu trả lời của AI sai khuôn thì được hỏi lại đúng một lần, kèm chỗ sai. Không có vòng tự chấm nào.
+
+## Dùng cùng VideoStudio
+
+Chép `skills/cutonce` vào thư mục skill của Studio. Claude trong ô chat tự chạy `cutonce chon ... --chi-tim`, xem ảnh ghép, ghi bản chọn, rồi chờ bạn duyệt, nên không phải mở thêm phiên Claude nào. Sau khi duyệt, `cat-nhanh.json` đúng định dạng của `cat-nhanh.py`.
+
+## Tự viết dàn ý
+
+Xem `vi-du/dan-y.json`. Mỗi nhịp có `giay`, `loai` (`hinh` hoặc `loi`), `y`, và `tim` (với `hinh`) hoặc `loi` (từ cần nghe). Thêm được `phai_co`, `loai_tru`, `thu_muc`. Ở mức cả video có `khung` (`9:16`, `16:9`, `1:1`, `4:5`) và `vua` (`tu-dong`, `phu`, `mo`).
+
+## Giới hạn
+
+- Mỗi cảnh chỉ được nhìn qua **một khung hình**. Tìm vật, nơi chốn, tư thế thì tốt; tìm một động tác chớp nhoáng (úp rổ, cú sút) thì kém. Xem `docs/KET-QUA-DO.md`.
+- Lệnh gọi `claude` và `agy` viết theo tài liệu chính thức và đã thử với lệnh giả. **Chưa chạy với tài khoản thật.**
+- Chưa chạy trên Windows và card NVIDIA. Mới thử trên Linux, chỉ có CPU.
+- Video HDR (iPhone, DJI D-Log) chưa được đổi màu khi dựng. Với loại này, dùng `cat-nhanh.json` và dựng trong VideoStudio.
+- Chưa có phụ đề, chữ, chuyển cảnh: đó là việc của VideoStudio hoặc CapCut.
+- Công cụ không biết bản quyền. Video của người khác thì bạn phải tự kiểm quyền dùng.
+
+## Giấy phép
+
+Miễn phí cho cá nhân và mục đích phi thương mại ([LICENSE.md](LICENSE.md)). Dùng thương mại phải mua giấy phép ([COMMERCIAL.md](COMMERCIAL.md)). Đây là mã nguồn xem được, không phải "mã nguồn mở" theo định nghĩa của OSI. Thư viện, mô hình và FFmpeg giữ giấy phép riêng của chúng.
+
+## Kiểm thử
+
+```
+pip install -e ".[test]" && pytest
+```

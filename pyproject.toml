@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cutonce"
+version = "0.1.0"
+description = "Đọc kho video một lần, tìm cảnh theo nghĩa, chọn một lượt, dựng lại đúng đoạn bị đổi. Không dùng API trả phí."
+requires-python = ">=3.10"
+license = "LicenseRef-PolyForm-Noncommercial-1.0.0"
+license-files = ["LICENSE.md", "NOTICE"]
+dependencies = [
+  "numpy>=1.26",
+  "opencv-python-headless>=4.8",
+  "pillow>=10",
+  "onnxruntime>=1.18",
+  "tokenizers>=0.19",
+  "huggingface_hub>=0.24",
+]
+
+[project.optional-dependencies]
+loi = ["faster-whisper>=1.0"]
+test = ["pytest>=8"]
+
+[project.scripts]
+cutonce = "cutonce.cli:main"
+
+[tool.setuptools]
+packages = ["cutonce"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
