@@ -132,12 +132,19 @@ def tach_canh(scores: np.ndarray) -> list[int]:
 
 
 def doc(path: Path) -> tuple[dict, list[dict]]:
-    """Trả (thông tin video, các cảnh). Mỗi cảnh có ảnh đại diện JPEG và khung BGR cho phần tìm theo nghĩa ('img')."""
+    """Trả (thông tin video, các cảnh). Mỗi cảnh có ảnh đại diện nhỏ ('thumb') và ảnh JPEG cho phần tìm theo nghĩa ('jpg')."""
     info = do(path)
     source = ban_nhe(path)
     probe = do(source) if source != path else info
-    times, scores, sharp, bright, jpgs = [], [], [], [], []
+    times, scores, sharp, bright, places = [], [], [], [], []
     last = None
+    # khung nằm trên đĩa tạm, không nằm trong bộ nhớ: video vài giờ cũng chỉ tốn RAM như video ngắn
+    with tempfile.TemporaryFile() as store:
+        info, shots = _doc(info, source, probe, times, scores, sharp, bright, places, last, store)
+    return info, shots
+
+
+def _doc(info, source, probe, times, scores, sharp, bright, places, last, store):
     for t, frame in khung(source, probe):
         small = cv2.resize(frame, (96, 54), interpolation=cv2.INTER_AREA)
         hist, gray = _dau(small)
@@ -150,8 +157,9 @@ def doc(path: Path) -> tuple[dict, list[dict]]:
         sharp.append(float(cv2.Laplacian(full, cv2.CV_32F).var()))
         bright.append(float(full.mean()))
         times.append(t)
-        # giữ khung ở dạng JPEG: video một giờ tốn vài trăm MB thay vì hàng chục GB
-        jpgs.append(cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 85])[1])
+        data = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 85])[1].tobytes()
+        places.append((store.tell(), len(data)))
+        store.write(data)
     scores = np.array(scores)
     edges = [0, *tach_canh(scores), len(times)]
     shots = []
@@ -169,12 +177,14 @@ def doc(path: Path) -> tuple[dict, list[dict]]:
             inside = [i for i in range(a, b) if s0 <= times[i] <= s1] or [min(b - 1, max(a, round((s0 + s1) / 2 * FPS)))]
             core = inside[len(inside) // 5: max(len(inside) // 5 + 1, len(inside) - len(inside) // 5)]
             k = max(core, key=lambda i: sharp[i])
-            img = cv2.imdecode(jpgs[k], cv2.IMREAD_COLOR)
+            store.seek(places[k][0])
+            jpg = store.read(places[k][1])
+            img = cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_COLOR)
             shots.append({
                 "t0": round(s0, 3), "t1": round(s1, 3), "key_t": round(times[k], 3), "sharp": round(float(np.median([sharp[i] for i in inside])), 1),
                 "bright": round(float(np.median([bright[i] for i in inside])), 1),
                 "motion": round(float(np.mean([scores[i] for i in inside if i > a] or [0])), 4),
-                "dhash": dhash(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)), "img": img,
+                "dhash": dhash(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)), "jpg": jpg,
                 "thumb": cv2.imencode(".jpg", _vua(img, 320), [cv2.IMWRITE_JPEG_QUALITY, 78])[1].tobytes()})
     return info, shots
 

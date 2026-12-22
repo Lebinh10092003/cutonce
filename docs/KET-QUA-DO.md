@@ -17,7 +17,17 @@ Phải đo trên kho **chỉ có** bộ này: thêm video ghép không nhãn và
 
 Bộ có 10 loại nên chọn bừa cũng được khoảng 10%.
 
-Điểm yếu: câu "a basketball player dunking" ra 0% đúng. Máy tìm được sân bóng rổ, không phân biệt được úp rổ với ném rổ thường vì chỉ nhìn một khung. Đây là bộ dễ (mỗi clip một việc), kho thật sẽ khó hơn.
+Điểm yếu: câu "a basketball player dunking" ra 0% đúng, toàn ném rổ thường. Bản đầu của tài liệu này đoán là do mỗi cảnh chỉ được nhìn một khung. **Đoán đó sai**: đo với 3 và 5 khung mỗi cảnh, câu này vẫn chỉ đúng 0–10%, trung bình cả bộ không đổi, mà phần tính vector tốn gấp 3–5 lần.
+
+Cách có tác dụng là nói rõ cảnh dễ nhầm (`de_nham`) rồi trừ nửa điểm của nó. Câu phủ định dùng ở đây là chính câu tả của một loại khác trong bộ, không viết riêng cho kết quả đẹp:
+
+| | Việt, 5 / 10 cảnh đầu | Anh, 5 / 10 cảnh đầu | Riêng "úp rổ" tiếng Anh |
+|---|---|---|---|
+| Không dùng | 98% / 95% | 90% / 90% | 0% / 0% |
+| Trừ 0,5 (đang dùng) | 100% / 100% | 94% / 96% | 40% / 60% |
+| Trừ 1,0 | 90% / 88% | 90% / 90% | 100% / 100% |
+
+Hệ số được chọn trên chính bộ này nên con số có thể hơi lạc quan. Đây là bộ dễ (mỗi clip một việc), kho thật sẽ khó hơn.
 
 ## Tách cảnh
 
@@ -33,6 +43,8 @@ Bộ có 10 loại nên chọn bừa cũng được khoảng 10%.
 | Quy trình nhiều lượt để so sánh (tách cảnh 74, tiếng 1,5, 96 khung 29, đo chuyển động 77), chưa gồm vector và chép lời | 181 |
 
 Nạp 405 clip ngắn (0,6 giờ) lần đầu: 203 giây. Chạy lại khi không có gì mới: 0,2 giây.
+
+Video dài 40 phút: 73 giây, bộ nhớ cao nhất 83 MB (trước khi chuyển khung sang đĩa tạm: 435 MB). Giờ không tăng theo độ dài video.
 
 ## Kho lớn (giả lập)
 

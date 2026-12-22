@@ -27,6 +27,7 @@ def main(argv=None) -> int:
     a = s.add_parser("tim", help="tìm cảnh, không tốn token")
     a.add_argument("cau", nargs="+", help="câu tả cảnh; nhiều câu cùng tả một cảnh thì để riêng trong ngoặc kép")
     a.add_argument("--loi", action="store_true", help="tìm trong lời nói thay vì trong hình")
+    a.add_argument("--de-nham", nargs="+", default=[], help="câu tả cảnh trông giống mà không phải cảnh cần tìm")
     a.add_argument("--so", type=int, default=10)
     a.add_argument("--giay", type=float, default=1.0, help="cảnh phải dài ít nhất chừng này")
     a.add_argument("--json", action="store_true")
@@ -97,7 +98,7 @@ def _lam(args, kho: Kho) -> int:
     if args.lenh == "tim":
         from .mat import Mat
         from .tim import tim_hinh, tim_loi
-        found = tim_loi(kho, " ".join(args.cau), args.giay, args.so) if args.loi else tim_hinh(kho, Mat(), args.cau, args.giay, args.so)
+        found = tim_loi(kho, " ".join(args.cau), args.giay, args.so) if args.loi else tim_hinh(kho, Mat(), args.cau, args.giay, args.so, de_nham=args.de_nham)
         if args.json:
             print(json.dumps(found, ensure_ascii=False, indent=1))
         else:

@@ -17,7 +17,7 @@ KHUON_DAN_Y = {"type": "object", "required": ["tieu_de", "nhip"], "properties": 
     "tieu_de": {"type": "string"},
     "nhip": {"type": "array", "items": {"type": "object", "required": ["giay", "y", "loai"], "properties": {
         "giay": {"type": "number"}, "y": {"type": "string"}, "loai": {"type": "string", "enum": ["hinh", "loi"]},
-        "tim": {"type": "array", "items": {"type": "string"}}, "loi": {"type": "string"},
+        "tim": {"type": "array", "items": {"type": "string"}}, "de_nham": {"type": "array", "items": {"type": "string"}}, "loi": {"type": "string"},
         "phai_co": {"type": "array", "items": {"type": "string"}}, "loai_tru": {"type": "array", "items": {"type": "string"}}}}}}}
 KHUON_THE = {"type": "object", "required": ["the"], "properties": {"the": {"type": "array", "items": {
     "type": "object", "required": ["o", "mo_ta", "co_chu", "loi_hinh"], "properties": {
@@ -78,6 +78,7 @@ Yêu cầu của chủ video:
 
 Quy tắc: tổng giay gần bằng {seconds:g}. Mỗi nhịp là MỘT cảnh nhìn thấy được, 1.5-5 giây. loai "hinh" = cảnh minh hoạ, tắt tiếng; "loi" = giữ tiếng người nói trong clip (chỉ dùng khi kho đã chép lời).
 tim: 2 câu tả cùng một cảnh, một tiếng Việt một tiếng Anh, tả thứ camera THẤY (người, vật, hành động, nơi chốn), không tả cảm xúc hay ý nghĩa.
+de_nham: chỉ ghi khi có một cảnh khác trông rất giống mà KHÔNG phải cảnh cần (tìm úp rổ thì ghi "người ném bóng rổ ở sân tập"); tả như tim, 1-2 câu. Không ghi lỗi hình ở đây.
 phai_co / loai_tru: điều kiểm được bằng mắt trên một khung hình. Nhịp đầu là cảnh gây chú ý nhất."""
         data = hoi(self.kho, self.ten, "dan-y", tools, prompt, KHUON_DAN_Y, kiem_dan_y, self._san(), models=models)
         ghi_json(self.tep("dan-y.json"), {"de_bai": brief, "khung": "9:16", **data})
@@ -93,7 +94,8 @@ phai_co / loai_tru: điều kiểm được bằng mắt trên một khung hình
             if b["loai"] == "loi":
                 found = tim_loi(self.kho, b["loi"], b["giay"], so)
             else:
-                found = tim_hinh(self.kho, self.mat, [t for t in b["tim"] if t.strip()], b["giay"], so, trong=b.get("thu_muc", ""))
+                found = tim_hinh(self.kho, self.mat, [t for t in b["tim"] if t.strip()], b["giay"], so, trong=b.get("thu_muc", ""),
+                                 de_nham=[t for t in b.get("de_nham") or [] if t.strip()])
             out.append({"nhip": i, "ung_vien": [{"ma": f"{i}{CHU_CAI[k]}", **c} for k, c in enumerate(found)]})
         data = {"dan_y": self._bam("dan-y.json"), "nhip": out}
         ghi_json(self.tep("ung-vien.json"), data)

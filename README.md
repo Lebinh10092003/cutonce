@@ -64,11 +64,11 @@ Chép `skills/cutonce` vào thư mục skill của Studio. Claude trong ô chat 
 
 ## Tự viết dàn ý
 
-Xem `vi-du/dan-y.json`. Mỗi nhịp có `giay`, `loai` (`hinh` hoặc `loi`), `y`, và `tim` (với `hinh`) hoặc `loi` (từ cần nghe). Thêm được `phai_co`, `loai_tru`, `thu_muc`. Ở mức cả video có `khung` (`9:16`, `16:9`, `1:1`, `4:5`) và `vua` (`tu-dong`, `phu`, `mo`).
+Xem `vi-du/dan-y.json`. Mỗi nhịp có `giay`, `loai` (`hinh` hoặc `loi`), `y`, và `tim` (với `hinh`) hoặc `loi` (từ cần nghe). Thêm được `de_nham`, `phai_co`, `loai_tru`, `thu_muc`. Ở mức cả video có `khung` (`9:16`, `16:9`, `1:1`, `4:5`) và `vua` (`tu-dong`, `phu`, `mo`).
 
 ## Giới hạn
 
-- Mỗi cảnh chỉ được nhìn qua **một khung hình**. Tìm vật, nơi chốn, tư thế thì tốt; tìm một động tác chớp nhoáng (úp rổ, cú sút) thì kém. Xem `docs/KET-QUA-DO.md`.
+- Hai loại cảnh trông gần giống nhau (úp rổ và ném rổ) dễ bị lẫn. Ghi cảnh dễ nhầm vào `de_nham` thì đỡ hẳn. Xem `docs/KET-QUA-DO.md`.
 - Lệnh gọi `claude` và `agy` viết theo tài liệu chính thức và đã thử với lệnh giả. **Chưa chạy với tài khoản thật.**
 - Chưa chạy trên Windows và card NVIDIA. Mới thử trên Linux, chỉ có CPU.
 - Video HDR (iPhone, DJI D-Log) chưa được đổi màu khi dựng. Với loại này, dùng `cat-nhanh.json` và dựng trong VideoStudio.

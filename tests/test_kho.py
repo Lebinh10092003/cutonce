@@ -75,3 +75,19 @@ def test_video_doc_quay_dung_chieu(kho, tmp_path):
     lam_video(tmp_path / "doc.mp4", ["red"], size="180x320", sound=False)
     info, shots = doc(tmp_path / "doc.mp4")
     assert (info["w"], info["h"], info["audio"]) == (180, 320, False) and len(shots) == 1
+
+
+def test_kho_chi_co_mot_video_dai_van_du_ung_vien(kho, mat, tmp_path):
+    lam_video(tmp_path / "live.mp4", ["red", "green", "blue", "yellow", "white", "gray"], secs=1)
+    nap(kho, tmp_path / "live.mp4", mat, bao=im)
+    found = tim_hinh(kho, mat, ["đỏ"], .7, 4)
+    assert len(found) == 4 and found[0]["tu"] < 1
+
+
+def test_canh_de_nham_bi_day_xuong(kho, mat, nguon):
+    nap(kho, nguon, mat, bao=im)
+    plain = tim_hinh(kho, mat, ["vàng"], 1, 5)
+    less = tim_hinh(kho, mat, ["vàng"], 1, 5, de_nham=["đỏ"])
+    rank = lambda items: [i for i, c in enumerate(items) if c["tep"].endswith("Ngày 2.mp4") and c["tu"] >= 4 or c["tep"].endswith("Ngày 1.mp4") and c["den"] <= 2]
+    assert less[0]["canh"] == plain[0]["canh"]
+    assert min(rank(less)) >= min(rank(plain))

@@ -17,7 +17,7 @@ Chạy bằng `cutonce ...` hoặc `python -m cutonce ...`. Kho trống hay thi�
      {"giay": 2.5, "loai": "hinh", "y": "ý của nhịp", "tim": ["câu tả tiếng Việt", "same scene in English"], "phai_co": ["..."], "loai_tru": ["..."]},
      {"giay": 5, "loai": "loi", "y": "...", "loi": "từ cần nghe trong lời nói"}]}
    ```
-   `tim` tả thứ camera thấy (người, vật, hành động, nơi chốn), không tả cảm xúc.
+   `tim` tả thứ camera thấy (người, vật, hành động, nơi chốn), không tả cảm xúc. Có cảnh khác trông rất giống thì thêm `"de_nham": ["câu tả cảnh đó"]`: tìm úp rổ thì ghi "người ném bóng rổ ở sân tập". Không ghi lỗi hình vào đây.
 2. `cutonce chon <việc> --chi-tim`. Lệnh in ra các ứng viên và đường dẫn `ẢNH`. Mở từng ảnh bằng Read, mỗi ảnh một lần.
 3. Ghi `<việc>/tra-loi.json` rồi chạy `cutonce chon <việc> --dung-chon <việc>/tra-loi.json`:
    ```json

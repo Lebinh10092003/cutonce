@@ -7,9 +7,19 @@ import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 
+import cv2
+import numpy as np
+
 from .chung import Loi
 from .kho import Kho, khoa_noi_dung
 from .quet import doc, liet_ke
+
+
+def _vector(mat, shots: list[dict]):
+    parts = []
+    for start in range(0, len(shots), 32):
+        parts.append(mat.hinh([cv2.imdecode(np.frombuffer(s["jpg"], np.uint8), cv2.IMREAD_COLOR) for s in shots[start:start + 32]]))
+    return np.concatenate(parts)
 
 
 def nap(kho: Kho, folder: Path, mat, luong: int = 2, lai_hong: bool = False, bao=print) -> dict:
@@ -70,7 +80,7 @@ def nap(kho: Kho, folder: Path, mat, luong: int = 2, lai_hong: bool = False, bao
                         raise sqlite3.OperationalError("còn dưới 500 MB trống")
                     if not shots:
                         raise Loi("không có cảnh nào đủ dài")
-                    kho.ghi_video(key, path, stat, info, shots, mat.hinh([s["img"] for s in shots]))
+                    kho.ghi_video(key, path, stat, info, shots, _vector(mat, shots))
                     count["moi"] += 1
                     count["canh"] += len(shots)
                     count["giay_video"] += info["dur"]
