@@ -9,14 +9,17 @@ from pathlib import Path
 from .ai import hoi
 from .chung import Loi, doc_json, dong_ho, ghi_json
 from .kho import Kho
-from .tam import MOI_TAM, ghep
-from .tim import tim_hinh, tim_loi
+from .net import ba_khung, chinh_diem_cat
+from .tam import ghep_ba
+from .tim import CO_THAT, tim_hinh, tim_loi
+from .web import trang
 
 CHU_CAI = "abcdefghijkl"
+AI_XEM = 3  # AI chỉ nhìn chừng này ứng viên đầu mỗi nhịp, nhưng nhìn rõ; các ứng viên còn lại để người duyệt đổi
 KHUON_DAN_Y = {"type": "object", "required": ["tieu_de", "nhip"], "properties": {
     "tieu_de": {"type": "string"},
     "nhip": {"type": "array", "items": {"type": "object", "required": ["giay", "y", "loai"], "properties": {
-        "giay": {"type": "number"}, "y": {"type": "string"}, "loai": {"type": "string", "enum": ["hinh", "loi"]},
+        "giay": {"type": "number"}, "y": {"type": "string"}, "loai": {"type": "string", "enum": ["hinh", "loi", "html"]}, "trang": {"type": "string"}, "chu": {"type": "string"},
         "tim": {"type": "array", "items": {"type": "string"}}, "de_nham": {"type": "array", "items": {"type": "string"}}, "loi": {"type": "string"},
         "phai_co": {"type": "array", "items": {"type": "string"}}, "loai_tru": {"type": "array", "items": {"type": "string"}}}}}}}
 KHUON_THE = {"type": "object", "required": ["the"], "properties": {"the": {"type": "array", "items": {
@@ -41,8 +44,10 @@ def kiem_dan_y(data: dict) -> str:
     for i, b in enumerate(beats, 1):
         if not isinstance(b, dict) or not isinstance(b.get("giay"), (int, float)) or not 0.4 <= b["giay"] <= 60:
             return f"nhịp {i}: giay phải là số từ 0.4 đến 60"
-        if b.get("loai") not in ("hinh", "loi"):
-            return f"nhịp {i}: loai phải là hinh hoặc loi"
+        if b.get("loai") not in ("hinh", "loi", "html"):
+            return f"nhịp {i}: loai phải là hinh, loi hoặc html"
+        if b["loai"] == "html" and not (b.get("trang") or "").strip():
+            return f"nhịp {i}: loại html phải ghi tệp trong trang"
         if b["loai"] == "hinh" and not [t for t in b.get("tim") or [] if t.strip()]:
             return f"nhịp {i}: loại hinh phải có ít nhất một câu tả trong tim"
         if b["loai"] == "loi" and not (b.get("loi") or "").strip():
@@ -77,6 +82,7 @@ Yêu cầu của chủ video:
 {brief}
 
 Quy tắc: tổng giay gần bằng {seconds:g}. Mỗi nhịp là MỘT cảnh nhìn thấy được, 1.5-5 giây. loai "hinh" = cảnh minh hoạ, tắt tiếng; "loi" = giữ tiếng người nói trong clip (chỉ dùng khi kho đã chép lời).
+chu: chữ ngắn đè lên hình, chỉ khi thật cần (tối đa 8 từ). Không dùng loai "html".
 tim: 2 câu tả cùng một cảnh, một tiếng Việt một tiếng Anh, tả thứ camera THẤY (người, vật, hành động, nơi chốn), không tả cảm xúc hay ý nghĩa.
 de_nham: chỉ ghi khi có một cảnh khác trông rất giống mà KHÔNG phải cảnh cần (tìm úp rổ thì ghi "người ném bóng rổ ở sân tập"); tả như tim, 1-2 câu. Không ghi lỗi hình ở đây.
 phai_co / loai_tru: điều kiểm được bằng mắt trên một khung hình. Nhịp đầu là cảnh gây chú ý nhất."""
@@ -91,12 +97,17 @@ phai_co / loai_tru: điều kiểm được bằng mắt trên một khung hình
     def ung_vien(self, so: int = 6) -> dict:
         beats, out = self.dan_y()["nhip"], []
         for i, b in enumerate(beats, 1):
-            if b["loai"] == "loi":
+            if b["loai"] == "html":
+                page = trang(self.folder, b["trang"])
+                found = [{"canh": None, "video": f"html:{b['trang']}#{i}", "tep": str(page), "tu": 0, "den": round(float(b["giay"]), 3), "diem": 0, "loi": ""}]
+            elif b["loai"] == "loi":
                 found = tim_loi(self.kho, b["loi"], b["giay"], so)
             else:
                 found = tim_hinh(self.kho, self.mat, [t for t in b["tim"] if t.strip()], b["giay"], so, trong=b.get("thu_muc", ""),
                                  de_nham=[t for t in b.get("de_nham") or [] if t.strip()])
-            out.append({"nhip": i, "ung_vien": [{"ma": f"{i}{CHU_CAI[k]}", **c} for k, c in enumerate(found)]})
+            if b["loai"] == "hinh" and found and max(c["tho"] for c in found) < CO_THAT:
+                self.bao(f"Nhịp {i}: kho nhiều khả năng KHÔNG CÓ cảnh này ({b['y'][:50]})")
+            out.append({"nhip": i, "loai": b["loai"], "kho_thieu": bool(b["loai"] == "hinh" and (not found or max(c["tho"] for c in found) < CO_THAT)), "ung_vien": [{"ma": f"{i}{CHU_CAI[k]}", **c} for k, c in enumerate(found)]})
         data = {"dan_y": self._bam("dan-y.json"), "nhip": out}
         ghi_json(self.tep("ung-vien.json"), data)
         return data
@@ -110,56 +121,60 @@ phai_co / loai_tru: điều kiểm được bằng mắt trên một khung hình
             raise Loi("dan-y.json đã đổi sau khi tìm. Chạy lại: cutonce chon " + str(self.folder))
         return data
 
+    def _cho_ai(self) -> list[dict]:
+        """Các nhịp và ứng viên mà AI được chọn. Nhịp html không có gì để chọn."""
+        return [{**b, "ung_vien": b["ung_vien"][:AI_XEM]} for b in self._uv()["nhip"] if b.get("loai") != "html"]
+
+    def _anh_net(self, cands: list[dict], name: str, labels: list[str]) -> list[str]:
+        return [p.name for p in ghep_ba(list(zip(labels, ba_khung(cands))), self._san(), name)]
+
     def xem(self, tools: list[str], models: dict | None = None) -> int:
         """AI mô tả những cảnh ứng viên CHƯA có thẻ. Thẻ nằm trong kho nên các video sau dùng lại."""
-        ids = list(dict.fromkeys(c["canh"] for b in self._uv()["nhip"] for c in b["ung_vien"]))
-        rows = self.kho.canh(ids)
-        need = [i for i in ids if not rows[i]["card"]]
-        # 3 tấm một lần gọi: phần mở đầu cố định của mỗi lần gọi được chia cho 60 cảnh
-        for start in range(0, len(need), MOI_TAM * 3):
-            group = need[start:start + MOI_TAM * 3]
-            sheets = []
-            for s in range(0, len(group), MOI_TAM):
-                name = f"tam-{(start + s) // MOI_TAM + 1:02d}.jpg"
-                ghep([(f"{s + k + 1}", rows[i]["thumb"]) for k, i in enumerate(group[s:s + MOI_TAM])], self._san() / name)
-                sheets.append(name)
+        first = {}
+        for b in self._cho_ai():
+            for c in b["ung_vien"]:
+                first.setdefault(c["canh"], c)
+        rows = self.kho.canh(first)
+        need = [c for i, c in first.items() if not rows[i]["card"]]
+        for start in range(0, len(need), 24):
+            group = need[start:start + 24]
             n = len(group)
+            sheets = self._anh_net(group, f"tam-{start // 24 + 1:02d}", [str(k + 1) for k in range(n)])
 
             def kiem(data, n=n):
                 seen = {c.get("o") for c in data.get("the") or [] if isinstance(c, dict)}
                 lost = [k for k in range(1, n + 1) if k not in seen]
                 return f"thiếu ô {lost[:10]}" if len(lost) > n * .1 else ""
-            data = hoi(self.kho, self.ten, "xem", tools, f"""{n} ô ảnh, đánh số 1 đến {n} ở góc trên mỗi ô, mỗi ô là một khung của một cảnh khác nhau.
-Mỗi ô trả: o = số ô; mo_ta = tối đa 18 từ tiếng Việt, thứ nhìn thấy (ai, làm gì, ở đâu, cỡ cảnh); co_chu = có chữ hoặc logo dán đè lên hình; loi_hinh = "" hoặc lỗi thấy rõ (mờ, tối, cháy sáng, quay lưng, cắt mặt, bị che).""",
+            data = hoi(self.kho, self.ten, "xem", tools, f"""{n} cảnh, đánh số 1 đến {n}. Mỗi cảnh là BA khung liền nhau: đầu, giữa, cuối của cùng một đoạn.
+Mỗi cảnh trả: o = số; mo_ta = tối đa 22 từ tiếng Việt, thứ nhìn thấy và diễn biến từ đầu tới cuối (ai, làm gì, ở đâu, cỡ cảnh); co_chu = có chữ hoặc logo dán đè lên hình; loi_hinh = "" hoặc lỗi thấy rõ (mờ, rung, tối, cháy sáng, quay lưng, cắt mặt, bị che).""",
                        KHUON_THE, kiem, self.folder, sheets, models)
-            self.kho.ghi_the({group[c["o"] - 1]: {k: c.get(k) for k in ("mo_ta", "co_chu", "loi_hinh")}
+            self.kho.ghi_the({group[c["o"] - 1]["canh"]: {k: c.get(k) for k in ("mo_ta", "co_chu", "loi_hinh")}
                               for c in data["the"] if isinstance(c.get("o"), int) and 1 <= c["o"] <= n}, "ai")
             self.bao(f"Đã xem {min(start + n, len(need))}/{len(need)} cảnh mới")
         return len(need)
 
-    def de_chon(self) -> str:
+    def de_chon(self, ve_anh: bool = True) -> str:
         """Đề chọn cảnh dạng chữ: mọi ứng viên, thẻ đã có, và các tấm ảnh của cảnh chưa có thẻ."""
-        beats, cands = self.dan_y()["nhip"], self._uv()["nhip"]
+        beats, cands = self.dan_y()["nhip"], self._cho_ai()
         rows = self.kho.canh([c["canh"] for b in cands for c in b["ung_vien"]])
         lines = []
-        for b, found in zip(beats, cands):
+        for found in cands:
+            b = beats[found["nhip"] - 1]
             rule = "".join(f" | {n}: {', '.join(b[k])}" for k, n in (("phai_co", "PHẢI CÓ"), ("loai_tru", "LOẠI")) if b.get(k))
-            lines.append(f"\nNHỊP {found['nhip']} ({b['giay']:g}s, {b['loai']}): {b['y']}{rule}")
+            lines.append(f"\nNHỊP {found['nhip']} ({b['giay']:g}s, {b['loai']}): {b['y']}{rule}" + (" | MÁY NGHI KHO KHÔNG CÓ CẢNH NÀY" if found.get("kho_thieu") else ""))
             for c in found["ung_vien"]:
                 card = json.loads(rows[c["canh"]]["card"] or "{}")
                 parts = [Path(c["tep"]).stem[:32], card.get("mo_ta") or "chưa xem", "có chữ đè" if card.get("co_chu") else "",
                          f"lỗi: {card['loi_hinh']}" if card.get("loi_hinh") else "", f"lời: \"{c['loi'][:120]}\"" if c["loi"] else "", f"máy {c['diem']:g}"]
                 lines.append(f"- {c['ma']}: " + " | ".join(p for p in parts if p))
         text = LUAT_CHON + "\n".join(lines)
-        unseen = [(c["ma"], rows[c["canh"]]["thumb"]) for b in cands for c in b["ung_vien"] if not rows[c["canh"]]["card"]]
-        for s in range(0, len(unseen), MOI_TAM):
-            name = f"ung-vien-{s // MOI_TAM + 1:02d}.jpg"
-            ghep(unseen[s:s + MOI_TAM], self._san() / name)
+        unseen = [c for b in cands for c in b["ung_vien"] if not rows[c["canh"]]["card"]] if ve_anh else []
+        for name in self._anh_net(unseen, "ung-vien", [c["ma"] for c in unseen]) if unseen else []:
             text += f"\nẢNH: {self.tep(name)}"
         return text
 
     def _kiem_chon(self, data: dict) -> str:
-        cands = self._uv()["nhip"]
+        cands = [b for b in self._uv()["nhip"] if b.get("loai") != "html"]
         known = {c["ma"]: b["nhip"] for b in cands for c in b["ung_vien"]}
         got = set()
         for p in data.get("chon") or []:
@@ -176,7 +191,7 @@ Mỗi ô trả: o = số ô; mo_ta = tối đa 18 từ tiếng Việt, thứ nh�
         if wrong := self._kiem_chon(data):
             raise Loi(f"{file}: {wrong}")
         # người (hay AI trong phiên chat) vừa nhìn ảnh có thể ghi luôn mô tả: {"the": {"2a": "..."}}; lần sau khỏi xem lại
-        code = {c["ma"]: c["canh"] for b in self._uv()["nhip"] for c in b["ung_vien"]}
+        code = {c["ma"]: c["canh"] for b in self._uv()["nhip"] for c in b["ung_vien"] if c["canh"]}
         notes = data.get("the") if isinstance(data.get("the"), dict) else {}
         self.kho.ghi_the({code[m]: {"mo_ta": str(t)[:200], "co_chu": False, "loi_hinh": ""} for m, t in notes.items() if m in code}, "phien-chat")
         return self._ghi_chon({p["nhip"]: p for p in data["chon"]}, True)
@@ -184,12 +199,14 @@ Mỗi ô trả: o = số ô; mo_ta = tối đa 18 từ tiếng Việt, thứ nh�
     def chon(self, tools: list[str] | None, models: dict | None = None) -> dict:
         answer = {}
         if tools:
-            data = hoi(self.kho, self.ten, "chon", tools, self.de_chon().split("\nẢNH: ")[0], KHUON_CHON, self._kiem_chon, self._san(), models=models)
+            data = hoi(self.kho, self.ten, "chon", tools, self.de_chon(False), KHUON_CHON, self._kiem_chon, self._san(), models=models)
             answer = {p["nhip"]: p for p in data["chon"]}
         return self._ghi_chon(answer, bool(tools))
 
     def _ghi_chon(self, answer: dict, by_ai: bool) -> dict:
-        picks = ap_luat(self._uv()["nhip"], answer, by_ai)
+        cands = self._uv()["nhip"]
+        answer = {**answer, **{b["nhip"]: {"chinh": f"{b['nhip']}a", "ly_do": "đồ hoạ HTML"} for b in cands if b.get("loai") == "html"}}
+        picks = ap_luat(cands, answer, by_ai)
         ghi_json(self.tep("chon.json"), {"cach": "ai" if by_ai else "may", "chon": picks})
         self.tep("duyet.json").unlink(missing_ok=True)
         self.bang()
@@ -211,15 +228,20 @@ Mỗi ô trả: o = số ô; mo_ta = tối đa 18 từ tiếng Việt, thứ nh�
         if empty:
             raise Loi(f"Nhịp {', '.join(map(str, empty))} chưa có cảnh. Đổi bằng --doi {empty[0]}=<mã>, bỏ bằng --doi {empty[0]}=bo, hoặc sửa dan-y.json rồi tìm lại.")
         beats = self.dan_y()["nhip"]
+        for p in data["chon"]:
+            c = cands[p["nhip"]].get(p["chinh"])
+            if c and beats[p["nhip"] - 1]["loai"] == "hinh":
+                cands[p["nhip"]][p["chinh"]] = chinh_diem_cat(self.kho, c)
         # bản khoá chứa đủ mọi con số để dựng: sau bước này không còn gì phải quyết nữa
         lock = {"khung": self.dan_y().get("khung", "9:16"), "vua": self.dan_y().get("vua", "tu-dong"), "doan": [
-            {"nhip": p["nhip"], "loai": beats[p["nhip"] - 1]["loai"], "ly_do": p["ly_do"],
+            {"nhip": p["nhip"], "loai": beats[p["nhip"] - 1]["loai"], "ly_do": p["ly_do"], "chu": (beats[p["nhip"] - 1].get("chu") or "").strip(),
+             "doi_diem_vao": cands[p["nhip"]][p["chinh"]].get("doi_diem_vao", 0),
              **{k: cands[p["nhip"]][p["chinh"]][k] for k in ("ma", "canh", "video", "tep", "tu", "den", "loi")}} for p in data["chon"] if p["chinh"]]}
         ghi_json(self.tep("chon.json"), data)
         ghi_json(self.tep("duyet.json"), lock)
         ghi_json(self.tep("cat-nhanh.json"), [
             {"src": d["tep"], "out": f"public/media/cutonce/{d['nhip']:02d}-{d['ma']}.mp4", "from": d["tu"], "to": d["den"],
-             "audio": d["loai"] == "loi", **({"loudnorm": True} if d["loai"] == "loi" else {})} for d in lock["doan"]])
+             "audio": d["loai"] == "loi", **({"loudnorm": True} if d["loai"] == "loi" else {})} for d in lock["doan"] if d["loai"] != "html"])
         return lock
 
     def tom_tat(self) -> str:

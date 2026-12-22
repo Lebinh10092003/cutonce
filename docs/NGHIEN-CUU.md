@@ -7,7 +7,7 @@ Ngày 22/12/2026. Số đo của repo nằm ở `KET-QUA-DO.md`.
 | Chỗ nghẽn | Bằng chứng | Lý do | Cách gỡ trong repo |
 |---|---|---|---|
 | Đọc video nguồn | Đo clip 1080p 6 phút: quy trình nhiều lượt mất 181 giây, một lượt mất 72 giây | Mỗi lần xem lại mở và giải mã lại cùng một tệp; các lời gọi xếp hàng sau một làn | Giải mã mỗi video đúng một lần, lấy hết mọi thứ cần trong lần đó, lưu vào kho. Nhận tệp bằng nội dung nên đổi tên, chuyển chỗ không phải đọc lại |
-| AI nhìn hình | video-use ước tính nạp mọi khung là khoảng 45 triệu token | Gửi video hoặc hàng trăm khung cho AI | Máy lọc trước; AI chỉ xem ảnh ghép 20 cảnh một tấm, và mỗi cảnh chỉ một lần trong đời kho |
+| AI nhìn hình | video-use ước tính nạp mọi khung là khoảng 45 triệu token | Gửi video hoặc hàng trăm khung cho AI | Máy lọc trước; AI chỉ xem 3 ứng viên đầu mỗi nhịp bằng ảnh nét từ tệp gốc, và mỗi cảnh chỉ một lần trong đời kho |
 | AI chọn cảnh | AgenticVBench Pro: 0,79 điểm khi được chỉ rõ cần cắt gì, 0,33 khi tự chọn | Chưa có tiêu chí mà đã phải chọn | Dàn ý ghi tiêu chí trước (`phai_co`, `loai_tru`); luật cứng do code giữ |
 | AI tự chấm nhiều vòng | Timeline-Bench: 93% lượt báo thành công, bản tốt nhất đạt 15/56. | Người làm và người chấm là một | Một lần chọn, tối đa một lần sửa khuôn, rồi **người** duyệt một bảng |
 | Dựng lại | Đo video 13 giây: dựng cả 8,9 giây, đổi một cảnh 2,0 giây | Đổi một cảnh phải dựng cả video | Mỗi đoạn là một tệp nhớ theo nội dung; đổi một cảnh chỉ mã hoá một đoạn |
@@ -21,6 +21,7 @@ Ngày 22/12/2026. Số đo của repo nằm ở `KET-QUA-DO.md`.
 | Lưu và tìm | SQLite + FTS5 + numpy | ChromaDB, Postgres: thêm một dịch vụ phải nuôi mà kho 90.000 cảnh vẫn chỉ mất dưới 0,1 giây |
 | Chép lời | faster-whisper trên máy | ElevenLabs Scribe (video-use dùng): trả phí |
 | AI | Claude Code và Antigravity bằng gói đang có | API trả phí |
+| Dựng đồ hoạ HTML | seek2mp4 (Tong Duc Thanh Nam, Apache-2.0) | Chụp màn hình từng khung: chậm hơn khoảng 2,8 lần khi thử |
 | Dựng | ffmpeg, NVENC khi có | Remotion: hợp với chữ và đồ hoạ, chậm hơn cho việc chỉ cắt ghép |
 
 Từ video-use, repo học ý tưởng: danh sách cắt có lý do, duyệt trước khi cắt, tách đoạn rồi nối không nén lại, nhỏ dần tiếng ở mép cắt. Không chép mã.
@@ -44,6 +45,8 @@ Từ video-use, repo học ý tưởng: danh sách cắt có lý do, duyệt tr�
 | Chọn cảnh hay như người dựng | **Chưa đạt**, và chưa công cụ nào đạt. Vì vậy có bước duyệt |
 
 ## Nguồn
+
+Danh sách đầy đủ kèm giấy phép: `../CREDITS.md`.
 
 - video-use: https://github.com/browser-use/video-use
 - Timeline-Bench: https://arxiv.org/abs/2609.35143

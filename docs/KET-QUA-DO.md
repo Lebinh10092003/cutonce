@@ -59,3 +59,40 @@ Video dài 40 phút: 73 giây, bộ nhớ cao nhất 83 MB (trước khi chuyể
 6 nhịp, 36 ứng viên, 2 tấm ảnh ghép. Dựng 13 giây 1080×1920 lần đầu 8,9 giây; đổi một cảnh 2,0 giây; không đổi gì 0,5 giây. AI (ở đây là Claude trong phiên chat) từ chối cả 6 ứng viên của nhịp "úp rổ" vì không có cú úp rổ nào: quy trình báo thiếu cảnh thay vì lấy bừa.
 
 Token cho một video 6 nhịp, **ước tính** theo cỡ ảnh và độ dài chữ, chưa đo bằng tài khoản thật: khoảng 6.000–8.000 khi mọi cảnh đều mới, khoảng 2.000 khi các cảnh đã có thẻ, chưa kể phần mở đầu cố định của mỗi lần gọi CLI.
+
+
+# Bản 0.2: đọc hai tầng, dựng xem thử, HTML
+
+Đo ngày 22/12/2026, cùng máy.
+
+## Cắt theo nội dung
+
+5 video ghép từ 50 clip thật, chuyển cảnh mờ dần 1 giây (`scripts/do_chuyen_mo.py`):
+
+| | Bản 0.1, chia đều 6 giây | Bản 0.2, theo nội dung |
+|---|---|---|
+| Đoạn trộn hai nội dung | 25/26 | 3/45 |
+| Nội dung có ảnh đại diện sạch | 25/50 | 45/50 |
+
+Cắt thẳng gần như không đổi: thấy 113/114, báo thừa 2 (trước là 1). Kho 405 clip còn 481 cảnh thay vì 574. Tìm tiếng Việt 94% / 95% trong 5 / 10 cảnh đầu (trước 98% / 95%), tiếng Anh 90% / 91%. Đọc video 1080p 6 phút: 77 giây (trước 72).
+
+## Báo kho không có cảnh
+
+40 câu tả cảnh có trong kho và 14 câu tả cảnh không có. Điểm thô cao nhất dưới 0,10 thì báo thiếu: bắt được 13/14 câu không có, không báo nhầm câu nào trong 40 câu có. Ngưỡng chọn trên chính bộ này, kho khác có thể lệch.
+
+**Đã thử và bỏ:** để máy tự chọn khi điểm cao hoặc cách xa cảnh thứ hai. Điểm chuẩn hoá cao nhất lại rơi vào những câu kho **không có**, nên tự chọn sẽ sai đúng lúc cần cẩn thận.
+
+## Dựng
+
+Video 15 giây, 7 đoạn, có chữ đè và một thẻ HTML:
+
+| | Lần đầu | Đổi một cảnh |
+|---|---|---|
+| Xem thử nửa cỡ (gồm dựng thẻ HTML) | 5,7 giây | 0,8 giây |
+| Bản chính (dùng lại thẻ HTML đã dựng) | 8,5 giây | 1,9 giây |
+
+Nguồn thử nhỏ (320×240). Với nguồn 1080p, 20 giây video: bản chính 17,8 giây, xem thử 9,3 giây.
+
+## Cái giá
+
+Ảnh cho AI to và nhiều hơn: 21 ứng viên thành 6 tấm. Ước tính theo cỡ ảnh, một video 7 nhịp toàn cảnh mới tốn khoảng 15.000–20.000 token, gấp hai đến ba lần bản 0.1. Cảnh đã có thẻ thì không phải xem lại.

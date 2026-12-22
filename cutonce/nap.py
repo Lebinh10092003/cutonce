@@ -12,7 +12,7 @@ import numpy as np
 
 from .chung import Loi
 from .kho import Kho, khoa_noi_dung
-from .quet import doc, liet_ke
+from .quet import BAN_DOC, doc, liet_ke
 
 
 def _vector(mat, shots: list[dict]):
@@ -30,6 +30,12 @@ def nap(kho: Kho, folder: Path, mat, luong: int = 2, lai_hong: bool = False, bao
     if (old := kho.meta("mat")) and old != mat.ten:
         raise Loi(f"Kho này lập bằng mô hình {old}, không trộn được với {mat.ten}. Dùng một CUTONCE_DIR khác.")
     kho.meta("mat", mat.ten)
+    if kho.meta("doc") != BAN_DOC:
+        with kho.db:
+            old_count = kho.db.execute("UPDATE video SET status='cu' WHERE status='xong'").rowcount
+        kho.meta("doc", BAN_DOC)
+        if old_count:
+            bao(f"Cách đọc đã nâng cấp: {old_count} video trong kho sẽ được đọc lại khi gặp trong thư mục nạp. Lời đã chép được giữ.")
     files = liet_ke(folder)
     begun = time.time()
     count = {"tep": len(files), "moi": 0, "co_san": 0, "trung": 0, "hong": 0, "canh": 0, "giay_video": 0.0}
@@ -55,7 +61,7 @@ def nap(kho: Kho, folder: Path, mat, luong: int = 2, lai_hong: bool = False, bao
             else:
                 kho.doi_cho(key, path, stat)
                 count["co_san"] += 1
-        elif old and not lai_hong:
+        elif old and old["status"] == "hong" and not lai_hong:
             count["hong"] += 1
         else:
             taken.add(key)

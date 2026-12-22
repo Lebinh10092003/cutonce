@@ -16,7 +16,9 @@ from .chung import FFMPEG, FFPROBE, NO_WINDOW, Loi, chay
 DUOI = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi", ".mts", ".m2ts", ".3gp", ".mpg", ".mpeg", ".wmv"}
 FPS = 5            # khung lấy mẫu mỗi giây
 CANH = 384         # cạnh dài của khung nhỏ
-DAI_NHAT = 6.0     # cú máy dài hơn được chia thành cửa sổ, để tìm được đúng khúc
+BAN_DOC = "2"      # đổi cách đọc thì tăng số này: kho cũ được đọc lại, lời đã chép vẫn giữ
+DAI_NHAT = 10.0    # đoạn dài mà nội dung không đổi mới bị chia đều
+LECH = 0.42        # hình lệch bền quá mức này so với đoạn đang mở thì là nội dung mới
 NGAN_NHAT = 0.6
 _CARD: bool | None = None
 
@@ -60,7 +62,8 @@ def do(path: Path) -> dict:
         w, h = h, w
     num, den = (video.get("avg_frame_rate") or "30/1").split("/")
     return {"dur": dur, "w": w, "h": h, "fps": float(num) / float(den) if float(den or 0) and float(num) else 30.0,
-            "audio": any(s.get("codec_type") == "audio" for s in streams)}
+            "audio": any(s.get("codec_type") == "audio" for s in streams),
+            "hdr": video.get("color_transfer") if video.get("color_transfer") in ("smpte2084", "arib-std-b67") else ""}
 
 
 def co_card() -> bool:
@@ -131,20 +134,43 @@ def tach_canh(scores: np.ndarray) -> list[int]:
     return cuts
 
 
+def tach_noi_dung(feats: list, a: int, b: int) -> list[tuple[int, int, bool]]:
+    """Trong một cú máy, mở đoạn mới khi hình lệch HẲN và BỀN (3 mẫu liền) so với trung bình của đoạn đang mở: bắt được chuyển
+    cảnh mờ dần và máy lia sang chỗ khác. Trả (đầu, cuối, có phải chỗ nối do nội dung đổi không)."""
+    if b - a < 2.4 * FPS:
+        return [(a, b, False)]  # cú máy ngắn: chia nữa thì mảnh nào cũng quá ngắn để dùng
+    out, start, run = [], a, 0
+    hist, tiny, n = feats[a][0].astype("float64"), feats[a][1].astype("float64"), 1
+    for i in range(a + 1, b):
+        gap = 0.3 * np.abs(feats[i][0] - hist / n).sum() + 1.9 * np.abs(feats[i][1] - tiny / n).mean() / 255
+        if gap <= LECH:
+            run = 0
+            hist, tiny, n = hist + feats[i][0], tiny + feats[i][1], n + 1
+            continue
+        run += 1
+        if run >= 3 and i - start >= FPS:
+            out.append((start, i - 2, start > a))
+            start, run = i - 2, 0
+            hist, tiny, n = feats[start][0].astype("float64"), feats[start][1].astype("float64"), 1
+    out.append((start, b, start > a))
+    # đoạn dưới 0,8 giây kẹp giữa hai chỗ nối chính là lúc hình đang hoà vào nhau: bỏ
+    return [s for k, s in enumerate(out) if not (0 < k < len(out) - 1 and (s[1] - s[0]) / FPS < 0.8)] or [(a, b, False)]
+
+
 def doc(path: Path) -> tuple[dict, list[dict]]:
     """Trả (thông tin video, các cảnh). Mỗi cảnh có ảnh đại diện nhỏ ('thumb') và ảnh JPEG cho phần tìm theo nghĩa ('jpg')."""
     info = do(path)
     source = ban_nhe(path)
     probe = do(source) if source != path else info
-    times, scores, sharp, bright, places = [], [], [], [], []
+    times, scores, sharp, bright, places, feats = [], [], [], [], [], []
     last = None
     # khung nằm trên đĩa tạm, không nằm trong bộ nhớ: video vài giờ cũng chỉ tốn RAM như video ngắn
     with tempfile.TemporaryFile() as store:
-        info, shots = _doc(info, source, probe, times, scores, sharp, bright, places, last, store)
+        info, shots = _doc(info, source, probe, times, scores, sharp, bright, places, feats, last, store)
     return info, shots
 
 
-def _doc(info, source, probe, times, scores, sharp, bright, places, last, store):
+def _doc(info, source, probe, times, scores, sharp, bright, places, feats, last, store):
     for t, frame in khung(source, probe):
         small = cv2.resize(frame, (96, 54), interpolation=cv2.INTER_AREA)
         hist, gray = _dau(small)
@@ -153,6 +179,7 @@ def _doc(info, source, probe, times, scores, sharp, bright, places, last, store)
         else:
             scores.append(float(0.3 * np.abs(hist - last[0]).sum() + 1.9 * cv2.absdiff(gray, last[1]).mean() / 255))
         last = hist, gray
+        feats.append((hist, cv2.resize(small, (16, 9), interpolation=cv2.INTER_AREA).astype("float32")))
         full = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         sharp.append(float(cv2.Laplacian(full, cv2.CV_32F).var()))
         bright.append(float(full.mean()))
@@ -163,7 +190,8 @@ def _doc(info, source, probe, times, scores, sharp, bright, places, last, store)
     scores = np.array(scores)
     edges = [0, *tach_canh(scores), len(times)]
     shots = []
-    for a, b in zip(edges, edges[1:]):
+    pieces = [p for a, b in zip(edges, edges[1:]) for p in tach_noi_dung(feats, a, b)]
+    for a, b, _ in pieces:
         # khung lấy mẫu lệch khung thật tối đa nửa bước: lùi vào nửa bước ở mỗi chỗ cắt để không dính khung của cảnh bên
         half = 0.5 / FPS
         t0 = times[a] + (half if a else 0.0)

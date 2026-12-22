@@ -4,6 +4,8 @@
 
 Turn thousands of source videos into one edited video, using local search and the AI plans you already have. The commands and docs are in Vietnamese for now.
 
+**Credits:** HTML segments are rendered with [seek2mp4](https://github.com/TongDucThanhNam/seek2mp4) by Tong Duc Thanh Nam (Apache-2.0). Full list of tools, models, papers and data: [CREDITS.md](CREDITS.md).
+
 **License:** source-available. Free for noncommercial use ([PolyForm Noncommercial 1.0.0](LICENSE.md)); [commercial use needs a paid license](COMMERCIAL.md).
 
 Đọc kho hàng nghìn video **một lần**, tìm cảnh bằng câu tiếng Việt, để AI chọn **một lượt**, bạn duyệt một bảng, máy dựng và chỉ làm lại đoạn bị đổi.
@@ -42,7 +44,8 @@ cutonce dan-y viec\tet "Video 30 giây về không khí Tết ở chợ hoa" --g
 cutonce chon viec\tet                 # tìm, AI xem ảnh ghép, chọn một lượt
 #   mở viec\tet\bang-chon.html, bấm đổi cảnh nếu muốn, chép lệnh ở cuối trang
 cutonce duyet viec\tet --doi 3=3c
-cutonce dung viec\tet --giong giong.wav --nhac nhac.mp3
+cutonce dung viec\tet --thu            # bản xem thử nửa cỡ, dùng cho mọi lần sửa
+cutonce dung viec\tet --giong giong.wav --nhac nhac.mp3   # bản chính, khi đã ưng
 cutonce so                            # kho có gì, mỗi việc tốn bao nhiêu token
 ```
 
@@ -52,11 +55,25 @@ Hết hạn mức gói giữa chừng: `cutonce chon viec\tet --khong-ai` chọn
 |---|---|---|
 | `nap`, `loi`, `tim` | không | kho SQLite trong `%LOCALAPPDATA%\CutOnce` (đổi bằng `CUTONCE_DIR`) |
 | `dan-y` | 1 lần gọi Claude | `dan-y.json`, sửa tay được |
-| `chon` | 1 lần gọi cho mỗi 60 cảnh **chưa từng xem**, cộng 1 lần chọn | `ung-vien.json`, `chon.json`, `bang-chon.html` |
+| `chon` | 1 lần gọi cho mỗi 24 cảnh **chưa từng xem**, cộng 1 lần chọn | `ung-vien.json`, `chon.json`, `bang-chon.html` |
 | `duyet` | không | `duyet.json` (bản khoá), `cat-nhanh.json` (cho VideoStudio) |
-| `dung` | không | `ban-dung.mp4`, `kiem.json`, `kiem.jpg` |
+| `dung` | không | `ban-thu.mp4` (với `--thu`), `ban-dung.mp4`, `kiem.json`, `kiem.jpg` |
 
 Câu trả lời của AI sai khuôn thì được hỏi lại đúng một lần, kèm chỗ sai. Không có vòng tự chấm nào.
+
+## Đọc hai tầng
+
+1. **Cả kho, một lần, bằng bản nhỏ.** Cắt theo nội dung: hình đổi hẳn và đổi bền thì mới mở đoạn mới, nên bắt được cả chuyển cảnh mờ dần.
+2. **Chỉ những cảnh lọt vòng chọn, từ tệp gốc.** AI nhìn ba khung lớn (đầu, giữa, cuối) của 3 ứng viên đầu mỗi nhịp.
+3. **Cảnh đã duyệt, đủ 30 khung mỗi giây.** Máy dời điểm vào tối đa 1 giây để tránh khung nhoè.
+
+Kho không có cảnh cần tìm thì công cụ nói ra. Bản dựng luôn cắt từ tệp gốc.
+
+## Chữ và đồ hoạ
+
+- `chu` trong một nhịp: chữ đè lên clip, vẽ bằng phông có sẵn trên máy (đổi bằng `CUTONCE_FONT`).
+- Nhịp `"loai": "html", "trang": "the/gia.html", "giay": 2`: một đoạn đồ hoạ viết bằng HTML, có `window.seek = t => ...`, dựng bằng **seek2mp4**. Cần Node.js 20 trở lên và chạy một lần `npx -y seek2mp4@0.2.9 setup` (tải khoảng 160 MB).
+- seek2mp4 chạy trang **không có lớp bảo vệ của trình duyệt**: chỉ dùng trang do bạn viết. CutOnce không nhận địa chỉ web hay tệp ngoài thư mục việc.
 
 ## Dùng cùng VideoStudio
 
@@ -71,8 +88,9 @@ Xem `vi-du/dan-y.json`. Mỗi nhịp có `giay`, `loai` (`hinh` hoặc `loi`), `
 - Hai loại cảnh trông gần giống nhau (úp rổ và ném rổ) dễ bị lẫn. Ghi cảnh dễ nhầm vào `de_nham` thì đỡ hẳn. Xem `docs/KET-QUA-DO.md`.
 - Lệnh gọi `claude` và `agy` viết theo tài liệu chính thức và đã thử với lệnh giả. **Chưa chạy với tài khoản thật.**
 - Chưa chạy trên Windows và card NVIDIA. Mới thử trên Linux, chỉ có CPU.
-- Video HDR (iPhone, DJI D-Log) chưa được đổi màu khi dựng. Với loại này, dùng `cat-nhanh.json` và dựng trong VideoStudio.
-- Chưa có phụ đề, chữ, chuyển cảnh: đó là việc của VideoStudio hoặc CapCut.
+- Video HDR (HLG, PQ) được đổi về màu thường, mới thử với hình mẫu, chưa thử với clip iPhone thật. D-Log của DJI chưa được chỉnh màu.
+- Ảnh của các cảnh ứng viên được gửi cho Claude hoặc Antigravity để chọn. Kho có hình không được phép gửi đi thì dùng `--khong-ai`.
+- Chưa có phụ đề chạy theo lời, chuyển cảnh: đó là việc của VideoStudio hoặc CapCut.
 - Công cụ không biết bản quyền. Video của người khác thì bạn phải tự kiểm quyền dùng.
 
 ## Giấy phép

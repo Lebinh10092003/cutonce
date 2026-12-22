@@ -91,3 +91,47 @@ def test_canh_de_nham_bi_day_xuong(kho, mat, nguon):
     rank = lambda items: [i for i, c in enumerate(items) if c["tep"].endswith("Ngày 2.mp4") and c["tu"] >= 4 or c["tep"].endswith("Ngày 1.mp4") and c["den"] <= 2]
     assert less[0]["canh"] == plain[0]["canh"]
     assert min(rank(less)) >= min(rank(plain))
+
+
+def test_chuyen_canh_mo_dan_duoc_tach_theo_noi_dung(tmp_path):
+    import subprocess
+    out = tmp_path / "mo.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=320x180:r=30:d=4", "-f", "lavfi", "-i", "color=blue:s=320x180:r=30:d=4",
+                    "-filter_complex", "xfade=duration=1.5:offset=2.5", "-pix_fmt", "yuv420p", out], check=True)
+    _, shots = doc(out)
+    assert any(s["t1"] <= 3.6 for s in shots) and any(s["t0"] >= 2.9 for s in shots)
+    assert not any(s["t0"] < 2 and s["t1"] > 4.5 for s in shots)
+
+
+def test_nang_cap_cach_doc_giu_loi_da_chep(kho, mat, nguon):
+    nap(kho, nguon, mat, bao=im)
+    vid = kho.db.execute("SELECT id FROM video ORDER BY path").fetchone()[0]
+    kho.ghi_loi(vid, [(0.2, 1.5, "lá cờ đỏ tung bay")])
+    kho.meta("doc", "1")
+    again = nap(kho, nguon, mat, bao=im)
+    assert again["moi"] == 2 and kho.dem()["video"] == 2
+    assert len(tim_loi(kho, "lá cờ đỏ")) == 1
+    assert nap(kho, nguon, mat, bao=im)["moi"] == 0
+
+
+def test_chinh_diem_cat_tranh_khung_nhoe_va_khong_ra_khoi_canh(kho, mat, tmp_path):
+    import subprocess
+    from cutonce.net import ba_khung, chinh_diem_cat
+    out = tmp_path / "nhoe.mp4"
+    # 1,2 giây đầu nhoè, sau đó nét
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=4", "-vf", "gblur=sigma=14:enable='lt(t,1.2)'",
+                    "-pix_fmt", "yuv420p", out], check=True)
+    nap(kho, out, mat, bao=im)
+    row = kho.db.execute("SELECT id,video FROM shot ORDER BY t1 DESC").fetchone()
+    old = {"canh": row["id"], "video": row["video"], "tep": str(out), "tu": 0.6, "den": 2.1}
+    new = chinh_diem_cat(kho, old)
+    assert 1.1 <= new["tu"] <= 1.7 and abs((new["den"] - new["tu"]) - 1.5) < .01 and new["den"] <= 4
+    frames = ba_khung([old])[0]
+    assert len(frames) == 3 and all(f.shape[1] == 512 for f in frames)
+
+
+def test_cu_may_ngan_khong_bi_chia_vun():
+    from cutonce.quet import tach_noi_dung
+    a, b = (np.eye(288, dtype="float32")[k] for k in (0, 1))
+    feats = [(a, np.zeros((9, 16, 3), "float32"))] * 4 + [(b, np.full((9, 16, 3), 200, "float32"))] * 6
+    assert tach_noi_dung(feats, 0, 10) == [(0, 10, False)]

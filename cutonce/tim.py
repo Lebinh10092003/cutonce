@@ -10,6 +10,7 @@ from .kho import Kho
 
 TOI = 14.0          # sáng trung bình dưới mức này coi như màn đen
 NHAM = 0.5          # trừ bao nhiêu điểm của "cảnh dễ nhầm" (đo ở docs/KET-QUA-DO.md: 0.5 tốt nhất, 1.0 là quá tay)
+CO_THAT = 0.10      # điểm tho cao nhất dưới mức này: kho nhiều khả năng không có cảnh cần tìm (docs/KET-QUA-DO.md)
 GIONG_NHAU = 0.95   # hai ảnh giống tới mức này là một cảnh (đo trên ảnh thật: cùng cú máy 0.94-0.96, khác người 0.83-0.93)
 
 
@@ -39,6 +40,8 @@ def tim_hinh(kho: Kho, mat, texts: list[str], need: float = 1.0, so: int = 6, mo
     ids, mat_vec = kho.vectors()
     if not len(ids) or not texts:
         return []
+    tho = (mat_vec @ mat.chu(list(texts)).T).max(1)
+
     def cham(lines):
         # mỗi câu tả có mức điểm riêng: chuẩn hoá trong kho rồi mới lấy trung bình
         raw = mat_vec @ mat.chu(list(lines)).T
@@ -66,7 +69,7 @@ def tim_hinh(kho: Kho, mat, texts: list[str], need: float = 1.0, so: int = 6, mo
                 per_video[row["video"]] = per_video.get(row["video"], 0) + 1
                 kept_vecs.append(mat_vec[i])
                 picked.append({"canh": row["id"], "video": row["video"], "tep": row["path"], "tu": span[0], "den": span[1],
-                               "diem": round(float(score[i]), 2), "loi": kho.loi_trong(row["video"], *span)[:160]})
+                               "diem": round(float(score[i]), 2), "tho": round(float(tho[i]), 3), "loi": kho.loi_trong(row["video"], *span)[:160]})
                 if len(picked) >= so:
                     return sorted(picked, key=lambda c: -c["diem"])
     return sorted(picked, key=lambda c: -c["diem"])

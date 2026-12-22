@@ -35,6 +35,9 @@ def viet_bang(viec) -> Path:
         pick = picks[n]
         cells = []
         for c in found["ung_vien"]:
+            if c["canh"] is None:
+                cells.append(f'<button class="c" data-m="{c["ma"]}" aria-pressed="true"><div><b>{c["ma"]}</b><br>Đồ hoạ HTML: {e(Path(c["tep"]).name)}</div></button>')
+                continue
             row = rows[c["canh"]]
             card = json.loads(row["card"] or "{}")
             note = " · ".join(x for x in (card.get("mo_ta"), "có chữ đè" if card.get("co_chu") else "", card.get("loi_hinh")) if x)
@@ -42,6 +45,8 @@ def viet_bang(viec) -> Path:
             cells.append(f"""<button class="c" data-m="{c['ma']}" aria-pressed="{'true' if c['ma'] == pick['chinh'] else 'false'}"><img alt="{e(note or 'cảnh ' + c['ma'])}" src="data:image/jpeg;base64,{base64.b64encode(row['thumb']).decode()}">
 <div><b>{c['ma']}</b>{mark} · {dong_ho(c['tu'])}–{dong_ho(c['den'])}<br>{e(Path(c['tep']).name)}{'<br>' + e(note) if note else ''}{'<br>“' + e(c['loi'][:110]) + '”' if c['loi'] else ''}</div></button>""")
         why = e(pick["ly_do"]) if pick["chinh"] else f'<span class="none">Thiếu cảnh: {e(pick["ly_do"])}</span>'
+        if found.get("kho_thieu"):
+            why += ' <span class="none">Kho nhiều khả năng không có cảnh này.</span>'
         parts.append(f'<section data-n="{n}"><h2>{n}. {e(beat["y"])} <span>{beat["giay"]:g} giây{", giữ lời" if beat["loai"] == "loi" else ""}</span></h2><div class="why">{why}</div><div class="row">{"".join(cells)}</div></section>')
     goc = json.dumps({"viec": str(viec.folder), "chon": {n: p["chinh"] for n, p in picks.items()}}, ensure_ascii=False).replace("<", "\\u003c")
     out = viec.tep("bang-chon.html")

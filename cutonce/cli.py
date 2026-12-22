@@ -51,6 +51,7 @@ def main(argv=None) -> int:
     a.add_argument("--doi", nargs="*", default=[])
     a = s.add_parser("dung", help="dựng bản đã duyệt (chỉ làm lại đoạn bị đổi) rồi tự kiểm")
     a.add_argument("viec", type=Path)
+    a.add_argument("--thu", action="store_true", help="bản xem thử nửa cỡ, nhanh; dùng cho mọi lần sửa")
     a.add_argument("--giong", type=Path, help="tệp giọng đọc")
     a.add_argument("--nhac", type=Path, help="tệp nhạc nền")
     a.add_argument("--lufs", type=float, default=-12)
@@ -97,13 +98,15 @@ def _lam(args, kho: Kho) -> int:
         return 1 if bad and not n else 0
     if args.lenh == "tim":
         from .mat import Mat
-        from .tim import tim_hinh, tim_loi
+        from .tim import CO_THAT, tim_hinh, tim_loi
         found = tim_loi(kho, " ".join(args.cau), args.giay, args.so) if args.loi else tim_hinh(kho, Mat(), args.cau, args.giay, args.so, de_nham=args.de_nham)
         if args.json:
             print(json.dumps(found, ensure_ascii=False, indent=1))
         else:
             for c in found:
                 print(f"{c['diem']:>6} {dong_ho(c['tu'])}-{dong_ho(c['den'])} {c['tep']}" + (f"  “{c['loi'][:90]}”" if c["loi"] else ""))
+            if found and not args.loi and max(c["tho"] for c in found) < CO_THAT:
+                print("Lưu ý: kho nhiều khả năng KHÔNG CÓ cảnh này. Trên đây chỉ là những cảnh gần nhất.")
             if not found:
                 print("Không thấy cảnh nào." + (" Đã chạy 'cutonce loi' chưa?" if args.loi and not kho.dem()["chep_loi"] else ""))
         return 0
@@ -142,10 +145,13 @@ def _lam(args, kho: Kho) -> int:
         return 0
     if args.lenh == "duyet":
         lock = Viec(kho, args.viec).duyet(_doi(args.doi))
-        print(f"Đã khoá {len(lock['doan'])} đoạn, {sum(d['den'] - d['tu'] for d in lock['doan']):.1f} giây. Dựng: cutonce dung \"{args.viec}\"")
+        print(f"Đã khoá {len(lock['doan'])} đoạn, {sum(d['den'] - d['tu'] for d in lock['doan']):.1f} giây. Xem thử: cutonce dung \"{args.viec}\" --thu")
+        for d in lock["doan"]:
+            if d["doi_diem_vao"]:
+                print(f"  nhịp {d['nhip']}: dời điểm vào {d['doi_diem_vao']:+.2f} giây cho nét hơn")
         return 0
     from .dung import dung
-    done = dung(Viec(kho, args.viec), args.giong, args.nhac, args.lufs)
+    done = dung(Viec(kho, args.viec), args.giong, args.nhac, args.lufs, thu=args.thu)
     print(f"XONG {done['tep']}: {done['giay_video']} giây, làm mới {done['lam_moi']} đoạn, dùng lại {done['dung_lai']} đoạn, {done['giay_lam']} giây")
     for wrong in done["loi"]:
         print(f"CẦN SỬA: {wrong}")

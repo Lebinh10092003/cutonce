@@ -66,8 +66,11 @@ class Kho:
     def ghi_video(self, key: str, path: Path, stat, info: dict, shots: list[dict], vecs) -> None:
         """Cả video vào trong một giao dịch: bị ngắt giữa chừng thì coi như chưa nạp, lần sau làm lại đúng video đó."""
         with self.db:
-            self._xoa_video(key)
-            self.db.execute("INSERT INTO video VALUES(?,?,?,?,?,?,?,?,?,?,?,0,?)", (
+            # đọc lại một video đã có: chỉ thay phần cảnh, lời đã chép (tốn nhiều giờ máy) được giữ
+            self.db.execute("DELETE FROM card WHERE shot IN (SELECT id FROM shot WHERE video=?)", (key,))
+            self.db.execute("DELETE FROM shot WHERE video=?", (key,))
+            self.db.execute("""INSERT INTO video VALUES(?,?,?,?,?,?,?,?,?,?,?,0,?) ON CONFLICT(id) DO UPDATE SET path=excluded.path, size=excluded.size,
+                mtime=excluded.mtime, dur=excluded.dur, w=excluded.w, h=excluded.h, fps=excluded.fps, audio=excluded.audio, status='xong', err=NULL, at=excluded.at""", (
                 key, str(path), stat.st_size, stat.st_mtime, info["dur"], info["w"], info["h"], info["fps"], int(info["audio"]),
                 "xong", None, time.time()))
             self.db.executemany(
@@ -117,7 +120,7 @@ class Kho:
         return self._vec
 
     def canh(self, ids) -> dict[int, sqlite3.Row]:
-        ids = [int(i) for i in ids]
+        ids = [int(i) for i in ids if i is not None]
         found = {}
         for start in range(0, len(ids), 500):
             part = ids[start:start + 500]

@@ -43,7 +43,7 @@ def test_khoa_api_khong_bao_gio_toi_duoc_ai():
 def test_ca_quy_trinh_moi_buoc_goi_ai_mot_lan(viec, kho, cli_gia, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "bi-mat")
     viec.ung_vien()
-    n = len({c["canh"] for b in viec._uv()["nhip"] for c in b["ung_vien"]})
+    n = len({c["canh"] for b in viec._uv()["nhip"] for c in b["ung_vien"][:3]})  # AI chỉ xem 3 ứng viên đầu
     cli_gia("agy", [the(n)])
     cli_gia("claude", [chon("1a", "2a")])
     assert viec.xem(["agy", "claude"]) == n
@@ -153,3 +153,75 @@ def test_bang_duyet_khong_vo_vi_ten_tep(viec, nguon):
     viec.chon(None)
     page = viec.tep("bang-chon.html").read_text(encoding="utf-8")
     assert "</script><b>" not in page and page.count("data:image/jpeg") == sum(len(b["ung_vien"]) for b in viec._uv()["nhip"])
+
+
+def test_ban_xem_thu_nua_co_va_khong_dung_vao_ban_chinh(viec):
+    viec.ung_vien()
+    viec.chon(None)
+    viec.duyet({})
+    done = dung(viec, thu=True)
+    assert done["tep"].endswith("ban-thu.mp4") and done["loi"] == [] and not viec.tep("ban-dung.mp4").exists()
+    size = subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0", done["tep"]], text=True).strip()
+    assert size == "540,960"
+    assert dung(viec)["lam_moi"] == 2  # bản chính không lấy nhầm đoạn nửa cỡ
+
+
+def test_sua_chu_chi_lam_lai_doan_co_chu(viec):
+    import cv2
+    data = doc_json(viec.tep("dan-y.json"))
+    viec.ung_vien()
+    viec.chon(None)
+    viec.duyet({})
+    dung(viec, thu=True)
+    data["nhip"][0]["chu"] = "Chợ hoa ngày Tết"
+    ghi_json(viec.tep("dan-y.json"), data)
+    viec.ung_vien()
+    viec.chon(None)
+    viec.duyet({})
+    done = dung(viec, thu=True)
+    assert (done["lam_moi"], done["dung_lai"]) == (1, 1)
+    ok, frame = cv2.VideoCapture(done["tep"]).read()
+    band = frame[int(960 * .1):int(960 * .22)]
+    assert ok and (band.min(axis=2) > 230).sum() > 500  # có chữ trắng ở dải trên
+
+
+def test_doan_html_dung_mot_lan_va_chi_nhan_tep_trong_viec(viec, monkeypatch):
+    import cutonce.dung as D
+    calls = []
+
+    def gia(page, size, fps, secs, out):
+        calls.append(size)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=green:s={size[0]}x{size[1]}:r={fps}:d={secs}", "-pix_fmt", "yuv420p", str(out)], check=True)
+    monkeypatch.setattr(D, "dung_trang", gia)
+    (viec.folder / "the").mkdir()
+    (viec.folder / "the" / "gia.html").write_text("<h1>1</h1>", encoding="utf-8")
+    data = doc_json(viec.tep("dan-y.json"))
+    data["nhip"].append({"giay": 1, "loai": "html", "y": "thẻ", "trang": "the/gia.html"})
+    ghi_json(viec.tep("dan-y.json"), data)
+    viec.ung_vien()
+    viec.chon(None)
+    viec.duyet({})
+    assert dung(viec, thu=True)["loi"] == [] and dung(viec)["loi"] == []
+    assert calls == [(1080, 1920)]  # xem thử và bản chính dùng chung một lần dựng trang
+    assert all(j["src"].endswith(".mp4") for j in doc_json(viec.tep("cat-nhanh.json")))
+    (viec.folder / "the" / "gia.html").write_text("<h1>2</h1>", encoding="utf-8")
+    again = dung(viec)
+    assert len(calls) == 2 and again["lam_moi"] == 1
+    for bad in ("../ngoai.html", "https://vi-du.com/a.html", "/etc/passwd"):
+        data["nhip"][-1]["trang"] = bad
+        ghi_json(viec.tep("dan-y.json"), data)
+        with pytest.raises(Loi, match="trang phải là"):
+            viec.ung_vien()
+
+
+def test_hdr_duoc_doi_ve_mau_thuong(tmp_path):
+    from cutonce.dung import loc_hinh, mau
+    from cutonce.quet import do
+    src = tmp_path / "hlg.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:d=0.5:r=30", "-vf", "format=yuv420p10le", "-c:v", "libx265",
+                    "-x265-params", "log-level=none:colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc", src], check=True)
+    info = do(src)
+    assert info["hdr"] == "arib-std-b67" and mau("") == ""
+    done = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-filter_complex", loc_hinh(320, 180, 270, 480, "tu-dong", mau(info["hdr"])) + ",format=yuv420p[v]",
+                           "-map", "[v]", tmp_path / "ra.mp4"], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
