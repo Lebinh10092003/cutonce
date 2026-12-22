@@ -96,3 +96,40 @@ Nguồn thử nhỏ (320×240). Với nguồn 1080p, 20 giây video: bản chín
 ## Cái giá
 
 Ảnh cho AI to và nhiều hơn: 21 ứng viên thành 6 tấm. Ước tính theo cỡ ảnh, một video 7 nhịp toàn cảnh mới tốn khoảng 15.000–20.000 token, gấp hai đến ba lần bản 0.1. Cảnh đã có thẻ thì không phải xem lại.
+
+
+# Bản 0.3: khung khoá trước, và vì sao không viết lại bằng Rust
+
+Đo ngày 22/12/2026, cùng máy (2 lõi Intel Xeon 2,3 GHz, không card).
+
+## Thời gian nằm ở đâu
+
+Video đã dựng, 1080p, 6 phút, bản 0.2: giải mã bằng FFmpeg (C và hợp ngữ) khoảng 74 giây, tính vector bằng onnxruntime (C++) khoảng 49 giây, phần Python (tách cảnh, đo nét, nén ảnh) **2,4 giây**. Viết lại phần Python bằng Rust nhanh đến đâu cũng chỉ bớt được khoảng 2%. Nên thứ cần giảm là số khung phải giải mã.
+
+## Đọc khung khoá trước
+
+10 cảnh quay liền thật (xe chạy, cầm tay, máy đứng yên), phóng lên 1080p, nén lại với khung khoá mỗi giây, tổng 393 giây. "Nạp cả video" gồm cả nạp mô hình và tính vector.
+
+| | Giải mã đủ | Khung khoá trước |
+|---|---|---|
+| Đọc hình | 44,6 giây | 14,7 giây |
+| Số đoạn | 66 | 77 |
+| Chỗ cắt thẳng tìm thấy / báo thừa | 113/114, thừa 2 | 113/114, thừa 2 |
+| Chỗ cắt lọt vào trong một cảnh | 1 | 2 |
+| Nội dung có ảnh sạch khi chuyển mờ | 45/50 | 43/50 |
+| Tìm tiếng Việt, 5 / 10 cảnh đầu | 90% / 93% | 92% / 93% |
+| Tìm tiếng Anh, 5 / 10 cảnh đầu | 90% / 90% | 90% / 90% |
+
+Chênh lệch 1–2 điểm nằm trong mức ngẫu nhiên. Cái giá: máy đang lia thì chia nhiều đoạn hơn, và cảnh chèn ngắn dưới 1 giây nằm lọt giữa hai khung khoá giống nhau sẽ bị bỏ qua (dùng `--ky`). Video khung khoá cách nhau quá 1,1 giây hoặc cắt cảnh dày thì tự giải mã đủ, không nhanh hơn ở phần này.
+
+## Ghim phiên bản
+
+- onnxruntime trên máy đo: 1.24–1.27 khoảng 190–210 ms mỗi ảnh, 1.28 là 278, 1.29–1.32 khoảng 350–420. Ghim `<1.28`. CPU khác có thể khác.
+- onnxruntime dưới 1.28 lỗi khi mở phần chữ fp16; đã tắt đúng phép gộp gây lỗi.
+- tokenizers 1.0 đổi cách gọi, làm hỏng bản cài không kèm `[loi]`. Ghim `<1`.
+
+## Nạp cả video, đầu đến cuối
+
+| | Bản 0.2, onnxruntime 1.32 | Bản 0.3 |
+|---|---|---|
+| Cảnh quay liền 393 giây | 67 giây | 33–34 giây |

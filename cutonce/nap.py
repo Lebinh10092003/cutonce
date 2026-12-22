@@ -22,7 +22,7 @@ def _vector(mat, shots: list[dict]):
     return np.concatenate(parts)
 
 
-def nap(kho: Kho, folder: Path, mat, luong: int = 2, lai_hong: bool = False, bao=print) -> dict:
+def nap(kho: Kho, folder: Path, mat, luong: int = 2, lai_hong: bool = False, bao=print, ky: bool = False) -> dict:
     """`mat` là Mat (hay thứ có .hinh/.ten). Giải mã chạy song song, phần tính vector một chỗ để không tranh card."""
     folder = Path(folder).resolve()
     if not folder.exists():
@@ -74,7 +74,7 @@ def nap(kho: Kho, folder: Path, mat, luong: int = 2, lai_hong: bool = False, bao
         def them():
             # chỉ đưa vào vài việc một lúc: khung hình của cả kho không nằm chờ trong bộ nhớ
             while len(running) < max(1, luong) + 1 and (item := next(queue, None)):
-                running[pool.submit(doc, item[1])] = item
+                running[pool.submit(doc, item[1], ky)] = item
         them()
         while running:
             for future in wait(running, return_when=FIRST_COMPLETED).done:

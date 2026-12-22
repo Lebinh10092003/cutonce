@@ -20,6 +20,7 @@ def main(argv=None) -> int:
     a.add_argument("thu_muc", type=Path)
     a.add_argument("--luong", type=int, default=2, help="số video giải mã cùng lúc (ổ mạng: 1)")
     a.add_argument("--lai-hong", action="store_true", help="thử lại các video lần trước bị hỏng")
+    a.add_argument("--ky", action="store_true", help="giải mã mọi khung thay vì đọc khung khoá trước: chậm hơn khoảng 3 lần")
     a = s.add_parser("loi", help="chép lời các video chưa chép")
     a.add_argument("--chi", help="chỉ những đường dẫn có chữ này")
     a.add_argument("--model", help="mô hình Whisper (mặc định: turbo khi có card, small khi không)")
@@ -85,7 +86,7 @@ def _lam(args, kho: Kho) -> int:
     if args.lenh == "nap":
         from .mat import Mat
         from .nap import nap
-        c = nap(kho, args.thu_muc, Mat(), args.luong, args.lai_hong)
+        c = nap(kho, args.thu_muc, Mat(), args.luong, args.lai_hong, ky=args.ky)
         speed = c["giay_video"] / c["giay_lam"] if c["giay_video"] else 0
         print(f"XONG: {c['moi']} video mới, {c['canh']} cảnh; {c['co_san']} đã có sẵn, {c['trung']} tệp trùng, {c['hong']} hỏng. "
               f"{c['giay_lam']:.0f} giây" + (f" (nhanh gấp {speed:.0f} lần thời lượng video)" if speed else ""))

@@ -1,9 +1,11 @@
-"""Đọc một video đúng MỘT lần giải mã: từ cùng một dòng khung hình nhỏ mà tách cảnh, đo nét/sáng/chuyển động,
-lấy ảnh đại diện và ảnh cho phần tìm theo nghĩa. Giải mã là phần đắt nhất nên không làm lần thứ hai."""
+"""Đọc một video: từ một dòng khung hình nhỏ mà tách cảnh, đo nét/sáng/chuyển động, lấy ảnh đại diện và ảnh cho phần
+tìm theo nghĩa. Giải mã là phần đắt nhất nên video có khung khoá dày (điện thoại, máy quay) chỉ giải mã khung khoá,
+và chỉ giải mã đủ ở những quãng mà hai khung khoá liền nhau khác nhau."""
 from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -20,6 +22,8 @@ BAN_DOC = "2"      # đổi cách đọc thì tăng số này: kho cũ được 
 DAI_NHAT = 10.0    # đoạn dài mà nội dung không đổi mới bị chia đều
 LECH = 0.42        # hình lệch bền quá mức này so với đoạn đang mở thì là nội dung mới
 NGAN_NHAT = 0.6
+KHOA_THUA = 1.1    # khung khoá cách nhau quá chừng này giây thì không đủ dày để chỉ đọc khung khoá
+KHOA_LECH = 0.28   # hai khung khoá khác nhau quá mức này, và hơn hẳn nhịp đổi quanh đó, thì giải mã đủ quãng giữa
 _CARD: bool | None = None
 
 
@@ -83,32 +87,127 @@ def _co_nho(w: int, h: int) -> tuple[int, int]:
     return even(w), even(h)
 
 
-def khung(path: Path, info: dict):
-    """Lần lượt (giây, khung BGR nhỏ). Bộ nhớ không tăng theo độ dài video."""
-    w, h = _co_nho(info["w"], info["h"])
+def _doc_ong(path: Path, w: int, h: int, truoc: list, loc: str, err):
+    """Chạy ffmpeg, lần lượt trả từng khung BGR nhỏ. stderr ra tệp tạm: một video lỗi nhiều có thể in đầy ống và làm ffmpeg đứng mãi."""
     size = w * h * 3
-    ways = [["-hwaccel", "cuda"], []] if co_card() else [[]]
+    cmd = [FFMPEG, "-hide_banner", "-nostdin", *truoc, "-i", str(path), "-map", "0:v:0", "-an", "-sn", "-dn",
+           "-vf", f"{loc}scale={w}:{h}:flags=area,setsar=1", "-fps_mode", "passthrough", "-pix_fmt", "bgr24", "-f", "rawvideo", "-"]
+    child = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=err, bufsize=size * 2, creationflags=NO_WINDOW)
+    done = False
+    try:
+        while len(raw := child.stdout.read(size)) == size:
+            yield np.frombuffer(raw, np.uint8).reshape(h, w, 3)
+        done = True
+    finally:
+        child.stdout.close()
+        if not done:
+            child.kill()
+        child.wait()
+
+
+def khung(path: Path, info: dict):
+    """Giải mã đủ: lần lượt (giây, khung BGR nhỏ), 5 khung mỗi giây. Bộ nhớ không tăng theo độ dài video."""
+    yield from _du(path, info)
+
+
+def _du(path: Path, info: dict, tu: float = 0.0, dai: float | None = None):
+    w, h = _co_nho(info["w"], info["h"])
+    cut = [*(["-ss", f"{tu:.6f}"] if tu else []), *(["-t", f"{dai:.6f}"] if dai else [])]
+    ways = [["-hwaccel", "cuda"], []] if co_card() and dai is None else [[]]
     for i, accel in enumerate(ways):
-        cmd = [FFMPEG, "-v", "error", "-nostdin", *accel, "-i", str(path), "-map", "0:v:0", "-an", "-sn", "-dn",
-               "-vf", f"fps={FPS}:round=near,scale={w}:{h}:flags=area,setsar=1", "-pix_fmt", "bgr24", "-f", "rawvideo", "-"]
-        # stderr ra tệp tạm: một video lỗi nhiều có thể in đầy ống và làm ffmpeg đứng mãi
         with tempfile.TemporaryFile() as err:
-            child = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=err, bufsize=size * 2, creationflags=NO_WINDOW)
             n = 0
-            try:
-                while len(raw := child.stdout.read(size)) == size:
-                    yield n / FPS, np.frombuffer(raw, np.uint8).reshape(h, w, 3)
-                    n += 1
-            finally:
-                child.stdout.close()
-                if child.poll() is None and n == 0:
-                    child.kill()
-                child.wait()
-            if n:
+            for frame in _doc_ong(path, w, h, ["-v", "error", *accel, *cut], f"fps={FPS}:round=near,", err):
+                yield tu + n / FPS, frame
+                n += 1
+            if n or dai is not None:
                 return
             if i == len(ways) - 1:
                 err.seek(0)
                 raise Loi("không giải mã được: " + err.read().decode("utf-8", "replace").strip()[-160:])
+
+
+def moc_khoa(path: Path) -> list[float]:
+    """Giây của từng khung khoá, chỉ đọc gói dữ liệu chứ không giải mã. Rỗng nếu tệp không cho biết."""
+    done = chay([FFPROBE, "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time,flags:format=start_time", "-of", "csv", path], 900)
+    marks, start = [], 0.0
+    for line in done.stdout.decode("utf-8", "replace").splitlines():
+        part = line.strip().split(",")
+        try:
+            if part[0] == "packet" and len(part) > 2 and "K" in part[2]:
+                marks.append(float(part[1]))
+            elif part[0] == "format":
+                start = float(part[1])
+        except ValueError:
+            return []
+    return sorted(m - start for m in marks)
+
+
+def khoa_day(marks: list[float], dur: float) -> bool:
+    return len(marks) >= 3 and marks[0] < 0.5 and max(np.diff([*marks, dur])) <= KHOA_THUA
+
+
+def khung_thua(path: Path, info: dict, marks: list[float]):
+    """Như khung(), nhưng chỉ giải mã khung khoá; trả (giây, khung, giây thật của khung, độ đổi hoặc None).
+    Giữa hai khung khoá, nửa đầu mượn khung trước, nửa sau mượn khung sau (đúng đối tượng cũ, nơi gọi khỏi tính lại), độ đổi chia
+    đều: máy lia, tay run, xe chạy đều không cần xem kỹ. Chỗ đổi đột ngột so với xung quanh thì giải mã đủ để tìm đúng điểm cắt.
+    Video cắt cảnh dày thì chuyển hẳn sang giải mã đủ phần còn lại."""
+    w, h = _co_nho(info["w"], info["h"])
+    wait: list = []    # (khung khoá, độ đổi tới khung khoá sau), giữ vài cái để biết nhịp đổi ở cả hai phía
+    past: list[float] = []
+    dense = got = i = 0
+    last = None
+
+    def quang(gaps_after):
+        nonlocal dense, i
+        a, b, (frame, gap) = marks[i], marks[i + 1], wait.pop(0)
+        around = past[-2:] + gaps_after[:2]
+        i += 1
+        past.append(gap)
+        if gap > KHOA_LECH and gap > 1.3 * (float(np.median(around)) if around else 0.0) + 0.05:
+            dense += 1
+            if dense >= 8 and dense > 0.4 * i:
+                return True, _du(path, info, a)
+            return False, ((t, f) for t, f in _du(path, info, a, b - a) if t < b - 0.5 / FPS)
+        return False, _muon(a, b, frame, wait[0][0], gap)
+
+    with tempfile.TemporaryFile() as err:
+        keys = _doc_ong(path, w, h, ["-v", "error", "-skip_frame", "nokey"], "", err)
+        try:
+            for frame in keys:
+                if got >= len(marks):
+                    break
+                got += 1
+                now = _dau(cv2.resize(frame, (96, 54), interpolation=cv2.INTER_AREA))
+                if wait:
+                    wait[-1][1] = _lech(last, now)
+                wait.append([frame, None])
+                last = now
+                if len(wait) >= 5:
+                    het, rows = quang([x[1] for x in wait[1:-1]])
+                    if het:
+                        keys.close()
+                        yield from ((t, f, t, None) for t, f in rows)
+                        return
+                    yield from (r if len(r) == 4 else (r[0], r[1], r[0], None) for r in rows)
+        finally:
+            keys.close()
+    if got < len(marks) - 1 or not wait:
+        raise Loi("khung khoá đọc được không khớp với tệp")
+    while len(wait) > 1:
+        yield from (r if len(r) == 4 else (r[0], r[1], r[0], None) for r in quang([x[1] for x in wait[1:-1]])[1])
+    yield from _muon(marks[i], info["dur"], wait[0][0], wait[0][0], 0.0)
+
+
+def _muon(a: float, b: float, truoc, sau, gap: float):
+    n = max(1, round((b - a) * FPS))
+    for k in range(n):
+        first = k <= n / 2
+        yield a + k / FPS, (truoc if first else sau), (a if first or sau is truoc else b), (gap / n if k else None)
+
+
+def _lech(x, y) -> float:
+    return float(0.3 * np.abs(x[0] - y[0]).sum() + 1.9 * cv2.absdiff(x[1], y[1]).mean() / 255)
 
 
 def _dau(small) -> tuple[np.ndarray, np.ndarray]:
@@ -148,42 +247,59 @@ def tach_noi_dung(feats: list, a: int, b: int) -> list[tuple[int, int, bool]]:
             hist, tiny, n = hist + feats[i][0], tiny + feats[i][1], n + 1
             continue
         run += 1
-        if run >= 3 and i - start >= FPS:
-            out.append((start, i - 2, start > a))
-            start, run = i - 2, 0
+        # khung mượn lặp lại chỉ là một lần nhìn: bền thì phải thấy ở đủ ba khung thật
+        if run >= 3 and i - start >= FPS and len({id(f) for f in feats[i - run + 1:i + 1]}) >= 3:
+            cut = i - 2 if feats[i] is not feats[i - 1] and feats[i - 1] is not feats[i - 2] else max(start + 1, i - run + 1)
+            out.append((start, cut, start > a))
+            start, run = cut, 0
             hist, tiny, n = feats[start][0].astype("float64"), feats[start][1].astype("float64"), 1
     out.append((start, b, start > a))
     # đoạn dưới 0,8 giây kẹp giữa hai chỗ nối chính là lúc hình đang hoà vào nhau: bỏ
     return [s for k, s in enumerate(out) if not (0 < k < len(out) - 1 and (s[1] - s[0]) / FPS < 0.8)] or [(a, b, False)]
 
 
-def doc(path: Path) -> tuple[dict, list[dict]]:
-    """Trả (thông tin video, các cảnh). Mỗi cảnh có ảnh đại diện nhỏ ('thumb') và ảnh JPEG cho phần tìm theo nghĩa ('jpg')."""
+def doc(path: Path, ky: bool = False) -> tuple[dict, list[dict]]:
+    """Trả (thông tin video, các cảnh). Mỗi cảnh có ảnh đại diện nhỏ ('thumb') và ảnh JPEG cho phần tìm theo nghĩa ('jpg').
+    `ky`: luôn giải mã đủ, không dùng lối đọc khung khoá."""
     info = do(path)
     source = ban_nhe(path)
     probe = do(source) if source != path else info
-    times, scores, sharp, bright, places, feats = [], [], [], [], [], []
-    last = None
+    marks = [] if ky or os.environ.get("CUTONCE_KY") == "1" else moc_khoa(source)
+    if khoa_day(marks, probe["dur"]):
+        try:
+            return info, _doc(info, khung_thua(source, probe, marks))
+        except Loi:
+            pass  # tệp ghi mốc khung khoá sai: đọc lại theo lối đủ
+    return info, _doc(info, khung(source, probe))
+
+
+def _doc(info: dict, frames) -> list[dict]:
     # khung nằm trên đĩa tạm, không nằm trong bộ nhớ: video vài giờ cũng chỉ tốn RAM như video ngắn
     with tempfile.TemporaryFile() as store:
-        info, shots = _doc(info, source, probe, times, scores, sharp, bright, places, feats, last, store)
-    return info, shots
+        return _tach(info, frames, store)
 
 
-def _doc(info, source, probe, times, scores, sharp, bright, places, feats, last, store):
-    for t, frame in khung(source, probe):
+def _tach(info, frames, store):
+    times, real, scores, sharp, bright, places, feats = [], [], [], [], [], [], []
+    last = same = None
+    for t, frame, *more in frames:
+        that, doi = more or (t, None)  # khung mượn thì giây thật của nó khác giây đang đứng
+        times.append(t)
+        real.append(that)
+        if frame is same:
+            for row in (sharp, bright, places, feats):
+                row.append(row[-1])
+            scores.append(doi or 0.0)
+            continue
+        same = frame
         small = cv2.resize(frame, (96, 54), interpolation=cv2.INTER_AREA)
-        hist, gray = _dau(small)
-        if last is None:
-            scores.append(0.0)
-        else:
-            scores.append(float(0.3 * np.abs(hist - last[0]).sum() + 1.9 * cv2.absdiff(gray, last[1]).mean() / 255))
-        last = hist, gray
-        feats.append((hist, cv2.resize(small, (16, 9), interpolation=cv2.INTER_AREA).astype("float32")))
+        now = _dau(small)
+        scores.append(doi if doi is not None else 0.0 if last is None else _lech(now, last))
+        last = now
+        feats.append((now[0], cv2.resize(small, (16, 9), interpolation=cv2.INTER_AREA).astype("float32")))
         full = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         sharp.append(float(cv2.Laplacian(full, cv2.CV_32F).var()))
         bright.append(float(full.mean()))
-        times.append(t)
         data = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 85])[1].tobytes()
         places.append((store.tell(), len(data)))
         store.write(data)
@@ -202,19 +318,19 @@ def _doc(info, source, probe, times, scores, sharp, bright, places, feats, last,
         step = (t1 - t0) / parts
         for p in range(parts):
             s0, s1 = t0 + p * step, t0 + (p + 1) * step
-            inside = [i for i in range(a, b) if s0 <= times[i] <= s1] or [min(b - 1, max(a, round((s0 + s1) / 2 * FPS)))]
+            inside = [i for i in range(a, b) if s0 <= times[i] <= s1] or [min(b - 1, max(a, int(np.searchsorted(times, (s0 + s1) / 2))))]
             core = inside[len(inside) // 5: max(len(inside) // 5 + 1, len(inside) - len(inside) // 5)]
-            k = max(core, key=lambda i: sharp[i])
+            k = max([i for i in core if s0 <= real[i] <= s1] or core, key=lambda i: sharp[i])
             store.seek(places[k][0])
             jpg = store.read(places[k][1])
             img = cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_COLOR)
             shots.append({
-                "t0": round(s0, 3), "t1": round(s1, 3), "key_t": round(times[k], 3), "sharp": round(float(np.median([sharp[i] for i in inside])), 1),
+                "t0": round(s0, 3), "t1": round(s1, 3), "key_t": round(min(max(real[k], s0), s1), 3), "sharp": round(float(np.median([sharp[i] for i in inside])), 1),
                 "bright": round(float(np.median([bright[i] for i in inside])), 1),
                 "motion": round(float(np.mean([scores[i] for i in inside if i > a] or [0])), 4),
                 "dhash": dhash(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)), "jpg": jpg,
                 "thumb": cv2.imencode(".jpg", _vua(img, 320), [cv2.IMWRITE_JPEG_QUALITY, 78])[1].tobytes()})
-    return info, shots
+    return shots
 
 
 def _vua(img, edge: int):

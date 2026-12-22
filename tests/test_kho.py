@@ -135,3 +135,47 @@ def test_cu_may_ngan_khong_bi_chia_vun():
     a, b = (np.eye(288, dtype="float32")[k] for k in (0, 1))
     feats = [(a, np.zeros((9, 16, 3), "float32"))] * 4 + [(b, np.full((9, 16, 3), 200, "float32"))] * 6
     assert tach_noi_dung(feats, 0, 10) == [(0, 10, False)]
+
+
+def _khoa_deu(src, out, giay=1):
+    import subprocess
+    g = str(30 * giay)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-c:v", "libx264", "-g", g, "-keyint_min", g, "-sc_threshold", "0",
+                    "-pix_fmt", "yuv420p", str(out)], check=True)
+    return out
+
+
+def test_doc_khung_khoa_cat_dung_cho_nhu_giai_ma_du(tmp_path):
+    from cutonce import quet
+    lam_video(tmp_path / "a.mp4", ["red"], secs=8)
+    lam_video(tmp_path / "b.mp4", ["blue"], secs=7)
+    import subprocess
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(tmp_path / "a.mp4"), "-i", str(tmp_path / "b.mp4"), "-filter_complex",
+                    "[0:v]trim=0:7.4,setpts=PTS-STARTPTS[a];[a][1:v]concat=n=2[v]", "-map", "[v]", str(tmp_path / "ab.mp4")], check=True)
+    f = _khoa_deu(tmp_path / "ab.mp4", tmp_path / "k.mp4")
+    marks, info = quet.moc_khoa(f), quet.do(f)
+    assert quet.khoa_day(marks, info["dur"])
+    rows = list(quet.khung_thua(f, info, marks))
+    assert len({id(r[1]) for r in rows}) < len(rows) / 2          # phần lớn là khung mượn
+    assert all(b[0] > a[0] for a, b in zip(rows, rows[1:]))       # thời gian luôn tiến
+    for ky in (True, False):
+        shots = doc(f, ky)[1]
+        assert len(shots) == 2
+        assert shots[0]["t1"] <= 7.4 <= shots[1]["t0"] and shots[1]["t0"] - shots[0]["t1"] < 0.5
+        assert all(s["t0"] <= s["key_t"] <= s["t1"] for s in shots)
+
+
+def test_khung_khoa_thua_thot_hay_moc_sai_thi_giai_ma_du(tmp_path, monkeypatch):
+    from cutonce import quet
+    lam_video(tmp_path / "a.mp4", ["red", "blue"], secs=4)
+    thua = _khoa_deu(tmp_path / "a.mp4", tmp_path / "thua.mp4", 4)
+    assert not quet.khoa_day(quet.moc_khoa(thua), quet.do(thua)["dur"])
+    assert len(doc(thua)[1]) == 2
+    monkeypatch.setattr(quet, "moc_khoa", lambda _: [i * 0.5 for i in range(16)])  # mốc nhiều hơn khung khoá thật
+    assert len(doc(thua)[1]) == 2
+
+
+def test_cat_day_thi_chuyen_sang_giai_ma_du(tmp_path):
+    lam_video(tmp_path / "a.mp4", ["red", "blue"] * 8, secs=1.5)
+    f = _khoa_deu(tmp_path / "a.mp4", tmp_path / "k.mp4")
+    assert len(doc(f)[1]) == len(doc(f, True)[1]) == 16

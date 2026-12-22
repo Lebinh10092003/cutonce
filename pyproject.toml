@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cutonce"
-version = "0.2.0"
+version = "0.3.0"
 description = "Đọc kho video một lần, tìm cảnh theo nghĩa, chọn một lượt, dựng lại đúng đoạn bị đổi. Không dùng API trả phí."
 requires-python = ">=3.10"
 license = "LicenseRef-PolyForm-Noncommercial-1.0.0"
@@ -13,8 +13,8 @@ dependencies = [
   "numpy>=1.26",
   "opencv-python-headless>=4.8",
   "pillow>=10",
-  "onnxruntime>=1.18",
-  "tokenizers>=0.19",
+  "onnxruntime>=1.18,<1.28",  # từ 1.28 chậm dần, 1.32 chậm gần gấp đôi trên CPU Intel đã đo
+  "tokenizers>=0.19,<1",
   "huggingface_hub>=0.24",
 ]
 

@@ -37,7 +37,9 @@ class Mat:
         want = [p for p in ("CUDAExecutionProvider", "DmlExecutionProvider") if p in have and os.environ.get("CUTONCE_CPU") != "1"]
         options = ort.SessionOptions()
         options.log_severity_level = 3
-        return ort.InferenceSession(_tai(name), options, providers=[*want, "CPUExecutionProvider"])
+        # onnxruntime dưới 1.28 lỗi khi gộp LayerNorm của bản fp16 (phần chữ): tắt đúng phép gộp đó, kết quả không đổi
+        tat = {"disabled_optimizers": ["SimplifiedLayerNormFusion"]} if name == CHU else {}
+        return ort.InferenceSession(_tai(name), options, providers=[*want, "CPUExecutionProvider"], **tat)
 
     def hinh(self, images: list) -> np.ndarray:
         """Vector đơn vị của các khung BGR."""

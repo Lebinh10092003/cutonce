@@ -33,6 +33,8 @@ pip install onnxruntime-gpu
 
 Card khác trên Windows: thay `onnxruntime-gpu` bằng `onnxruntime-directml`. Lần chạy đầu tải mô hình (khoảng 970 MB), sau đó không cần mạng.
 
+Video từ điện thoại, máy quay thường có khung khoá mỗi giây: máy chỉ giải mã khung khoá, và chỉ giải mã đủ ở chỗ hình đổi đột ngột, nên đọc nhanh hơn khoảng 3 lần. Video khung khoá thưa thì tự giải mã đủ. Muốn luôn giải mã đủ: `cutonce nap ... --ky`.
+
 ## Dùng
 
 ```powershell
