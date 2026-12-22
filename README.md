@@ -59,9 +59,26 @@ Hết hạn mức gói giữa chừng: `cutonce chon viec\tet --khong-ai` chọn
 | `dan-y` | 1 lần gọi Claude | `dan-y.json`, sửa tay được |
 | `chon` | 1 lần gọi cho mỗi 24 cảnh **chưa từng xem**, cộng 1 lần chọn | `ung-vien.json`, `chon.json`, `bang-chon.html` |
 | `duyet` | không | `duyet.json` (bản khoá), `cat-nhanh.json` (cho VideoStudio) |
+| `xuong` | chỉ khi bấm nút AI | `duyet.json`, `ban-dung.mp4` |
+| `doc` | không | `giong/*.wav` |
 | `dung` | không | `ban-thu.mp4` (với `--thu`), `ban-dung.mp4`, `kiem.json`, `kiem.jpg` |
 
 Câu trả lời của AI sai khuôn thì được hỏi lại đúng một lần, kèm chỗ sai. Không có vòng tự chấm nào.
+
+## Xưởng: sửa bằng mắt, không gõ lệnh
+
+```powershell
+cutonce giong-cai          # một lần, chỉ khi muốn có giọng đọc tiếng Việt (khoảng 800 MB)
+cutonce xuong viec\tet     # mở trong trình duyệt; việc mới hay việc đã chọn cảnh đều được
+```
+
+- Gõ yêu cầu để AI dựng bản đầu, hoặc tự tìm cảnh trong kho rồi bấm Thêm, Thay.
+- Kéo để đổi chỗ, kéo mép để cắt, cắt đôi, nhân đôi, hoàn tác. Mỗi lần sửa chỉ dựng lại đúng đoạn bị đổi.
+- Chữ đè, lời đọc (VieNeu-TTS), phụ đề theo lời, nhạc nền, giữ tiếng gốc.
+- Nhờ AI sửa bằng một câu: một lần gọi, chỉ gửi chữ, hoàn tác được.
+- Xuất video: dựng bản chính cỡ đủ rồi tự kiểm.
+
+Xưởng là một máy chủ nhỏ viết bằng thư viện có sẵn của Python, chỉ nghe trên máy này, không cần Node.js. Chưa có nhiều lớp hình chồng nhau, chuyển cảnh, hiệu ứng, chỉnh tốc độ: những việc đó để cho VideoStudio hoặc CapCut.
 
 ## Đọc hai tầng
 
@@ -92,7 +109,8 @@ Xem `vi-du/dan-y.json`. Mỗi nhịp có `giay`, `loai` (`hinh` hoặc `loi`), `
 - Kiểm thử tự động đạt trên Windows và Linux (không card đồ hoạ; phần gọi AI giả lập chỉ thử trên Linux). Chưa thử với card NVIDIA, với seek2mp4 trên Windows, hay với một kho lớn thật.
 - Video HDR (HLG, PQ) được đổi về màu thường, mới thử với hình mẫu, chưa thử với clip iPhone thật. D-Log của DJI chưa được chỉnh màu.
 - Ảnh của các cảnh ứng viên được gửi cho Claude hoặc Antigravity để chọn. Kho có hình không được phép gửi đi thì dùng `--khong-ai`.
-- Chưa có phụ đề chạy theo lời, chuyển cảnh: đó là việc của VideoStudio hoặc CapCut.
+- Thời điểm phụ đề ước theo độ dài chữ, không dò từng từ: lệch vài phần trăm giây, có chỗ tới khoảng 0,3 giây.
+- Chưa có chuyển cảnh, hiệu ứng: đó là việc của VideoStudio hoặc CapCut.
 - Công cụ không biết bản quyền. Video của người khác thì bạn phải tự kiểm quyền dùng.
 
 ## Giấy phép

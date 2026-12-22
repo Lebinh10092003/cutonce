@@ -19,7 +19,7 @@ AI_XEM = 3  # AI chỉ nhìn chừng này ứng viên đầu mỗi nhịp, nhưn
 KHUON_DAN_Y = {"type": "object", "required": ["tieu_de", "nhip"], "properties": {
     "tieu_de": {"type": "string"},
     "nhip": {"type": "array", "items": {"type": "object", "required": ["giay", "y", "loai"], "properties": {
-        "giay": {"type": "number"}, "y": {"type": "string"}, "loai": {"type": "string", "enum": ["hinh", "loi", "html"]}, "trang": {"type": "string"}, "chu": {"type": "string"},
+        "giay": {"type": "number"}, "y": {"type": "string"}, "loai": {"type": "string", "enum": ["hinh", "loi", "html"]}, "trang": {"type": "string"}, "chu": {"type": "string"}, "doc": {"type": "string"},
         "tim": {"type": "array", "items": {"type": "string"}}, "de_nham": {"type": "array", "items": {"type": "string"}}, "loi": {"type": "string"},
         "phai_co": {"type": "array", "items": {"type": "string"}}, "loai_tru": {"type": "array", "items": {"type": "string"}}}}}}}
 KHUON_THE = {"type": "object", "required": ["the"], "properties": {"the": {"type": "array", "items": {
@@ -82,6 +82,7 @@ Yêu cầu của chủ video:
 {brief}
 
 Quy tắc: tổng giay gần bằng {seconds:g}. Mỗi nhịp là MỘT cảnh nhìn thấy được, 1.5-5 giây. loai "hinh" = cảnh minh hoạ, tắt tiếng; "loi" = giữ tiếng người nói trong clip (chỉ dùng khi kho đã chép lời).
+doc: lời thuyết minh cho nhịp đó, tối đa 4 chữ mỗi giây; để trống nếu chủ video không muốn có giọng đọc. Số viết bằng chữ.
 chu: chữ ngắn đè lên hình, chỉ khi thật cần (tối đa 8 từ). Không dùng loai "html".
 tim: 2 câu tả cùng một cảnh, một tiếng Việt một tiếng Anh, tả thứ camera THẤY (người, vật, hành động, nơi chốn), không tả cảm xúc hay ý nghĩa.
 de_nham: chỉ ghi khi có một cảnh khác trông rất giống mà KHÔNG phải cảnh cần (tìm úp rổ thì ghi "người ném bóng rổ ở sân tập"); tả như tim, 1-2 câu. Không ghi lỗi hình ở đây.
@@ -234,15 +235,18 @@ Mỗi cảnh trả: o = số; mo_ta = tối đa 22 từ tiếng Việt, thứ nh
                 cands[p["nhip"]][p["chinh"]] = chinh_diem_cat(self.kho, c)
         # bản khoá chứa đủ mọi con số để dựng: sau bước này không còn gì phải quyết nữa
         lock = {"khung": self.dan_y().get("khung", "9:16"), "vua": self.dan_y().get("vua", "tu-dong"), "doan": [
-            {"nhip": p["nhip"], "loai": beats[p["nhip"] - 1]["loai"], "ly_do": p["ly_do"], "chu": (beats[p["nhip"] - 1].get("chu") or "").strip(),
+            {"nhip": p["nhip"], "loai": beats[p["nhip"] - 1]["loai"], "ly_do": p["ly_do"], "chu": (beats[p["nhip"] - 1].get("chu") or "").strip(), "doc": (beats[p["nhip"] - 1].get("doc") or "").strip(),
              "doi_diem_vao": cands[p["nhip"]][p["chinh"]].get("doi_diem_vao", 0),
              **{k: cands[p["nhip"]][p["chinh"]][k] for k in ("ma", "canh", "video", "tep", "tu", "den", "loi")}} for p in data["chon"] if p["chinh"]]}
         ghi_json(self.tep("chon.json"), data)
+        self.ghi_khoa(lock)
+        return lock
+
+    def ghi_khoa(self, lock: dict) -> None:
         ghi_json(self.tep("duyet.json"), lock)
         ghi_json(self.tep("cat-nhanh.json"), [
             {"src": d["tep"], "out": f"public/media/cutonce/{d['nhip']:02d}-{d['ma']}.mp4", "from": d["tu"], "to": d["den"],
              "audio": d["loai"] == "loi", **({"loudnorm": True} if d["loai"] == "loi" else {})} for d in lock["doan"] if d["loai"] != "html"])
-        return lock
 
     def tom_tat(self) -> str:
         cands = {c["ma"]: c for b in self._uv()["nhip"] for c in b["ung_vien"]}

@@ -47,7 +47,7 @@ class Kho:
     def __init__(self, folder: Path | None = None):
         self.folder = Path(folder or thu_muc_du_lieu())
         self.folder.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(self.folder / "kho.sqlite", timeout=60)
+        self.db = sqlite3.connect(self.folder / "kho.sqlite", timeout=60, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;" + SCHEMA)
         self._vec = None

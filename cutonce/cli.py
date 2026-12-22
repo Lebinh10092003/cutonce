@@ -1,4 +1,4 @@
-"""Dòng lệnh: cutonce nap | loi | tim | dan-y | chon | duyet | dung | so"""
+"""Dòng lệnh: cutonce nap | loi | tim | dan-y | chon | duyet | doc | dung | xuong | so"""
 from __future__ import annotations
 
 import argparse
@@ -56,10 +56,26 @@ def main(argv=None) -> int:
     a.add_argument("--giong", type=Path, help="tệp giọng đọc")
     a.add_argument("--nhac", type=Path, help="tệp nhạc nền")
     a.add_argument("--lufs", type=float, default=-12)
+    a = s.add_parser("xuong", help="mở xưởng chỉnh sửa trong trình duyệt: xem, cắt, đổi cảnh, chữ, giọng đọc, phụ đề, nhạc, xuất")
+    a.add_argument("viec", type=Path)
+    a.add_argument("--cong", type=int, default=8765)
+    a.add_argument("--khong-mo", action="store_true", help="không tự mở trình duyệt")
+    a = s.add_parser("doc", help="đọc thành tiếng các lời thuyết minh (trường doc) của bản đã duyệt")
+    a.add_argument("viec", type=Path)
+    s.add_parser("giong-cai", help="cài giọng đọc tiếng Việt VieNeu-TTS, chạy một lần")
     s.add_parser("so", help="kho có gì, đã tốn bao nhiêu token cho từng việc")
     args = p.parse_args(argv)
     kho = Kho()
     try:
+        if args.lenh == "xuong":
+            from .xuong import mo
+            mo(args.viec, args.cong, not args.khong_mo)
+            return 0
+        if args.lenh == "giong-cai":
+            from .giong import cai
+            cai()
+            print("XONG. Mở lại xưởng là có giọng đọc.")
+            return 0
         return _lam(args, kho)
     except Loi as error:
         print(f"LỖI: {error}", file=sys.stderr)
@@ -150,6 +166,13 @@ def _lam(args, kho: Kho) -> int:
         for d in lock["doan"]:
             if d["doi_diem_vao"]:
                 print(f"  nhịp {d['nhip']}: dời điểm vào {d['doi_diem_vao']:+.2f} giây cho nét hơn")
+        return 0
+    if args.lenh == "doc":
+        from .giong import doc_het
+        v = Viec(kho, args.viec)
+        if not v.tep("duyet.json").exists():
+            raise Loi("Chưa duyệt bản chọn nào.")
+        print(f"XONG: đọc {doc_het(v.folder, json.loads(v.tep('duyet.json').read_text(encoding='utf-8')), bao=print)} câu mới")
         return 0
     from .dung import dung
     done = dung(Viec(kho, args.viec), args.giong, args.nhac, args.lufs, thu=args.thu)

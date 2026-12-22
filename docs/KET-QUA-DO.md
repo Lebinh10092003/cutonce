@@ -133,3 +133,19 @@ Chênh lệch 1–2 điểm nằm trong mức ngẫu nhiên. Cái giá: máy đa
 | | Bản 0.2, onnxruntime 1.32 | Bản 0.3 |
 |---|---|---|
 | Cảnh quay liền 393 giây | 67 giây | 33–34 giây |
+
+
+# Bản 0.4: xưởng, giọng đọc, phụ đề
+
+Đo ngày 23/12/2026, cùng máy (2 lõi, không card). Thử bằng Chrome thật: tìm, thêm, cắt mép, đổi chỗ, cắt đôi, hoàn tác, đọc lời, thêm nhạc, phát, xuất.
+
+| | |
+|---|---|
+| Mở xưởng | 0,2 giây, 63 MB RAM (chưa nạp mô hình tìm cảnh) |
+| Tìm cảnh | 0,3 giây; lần đầu 3,7 giây vì phải nạp mô hình |
+| Video 20 cảnh, 40 giây: xem thử lần đầu | 7,3 giây |
+| Sửa một cảnh, tới khi có bản xem thử mới | 1,6 giây |
+| Đổi chỗ hai cảnh | 1,2 giây |
+| Xuất bản chính 1080×1920, 40 giây | 39 giây |
+| Đọc 6,4 giây lời | 7,9 giây |
+| Phụ đề lệch so với mốc từng từ của Whisper | trung vị 0,04 giây, lớn nhất 0,29 (mới đo 8 cụm) |

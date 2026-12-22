@@ -13,7 +13,8 @@ import numpy as np
 
 from .chung import FFMPEG, Loi, chay, doc_json, ghi_json
 from .quet import do as do_video
-from .chu import ve_chu
+from .chu import ve_chu, ve_phu_de, vi_tri_phu_de
+from .giong import lich, phu_de, tron
 from .tam import ghep
 from .web import dau_van, dung_trang
 
@@ -58,7 +59,7 @@ def _trang_html(d: dict, size, frames: int, folder: Path) -> tuple[str, dict]:
     return str(raw), do_video(raw)
 
 
-def _doan(d: dict, info: dict | None, size, vua: str, folder: Path, thu: bool = False) -> tuple[Path, bool]:
+def _doan(d: dict, info: dict | None, size, vua: str, folder: Path, thu: bool = False, phu: list | None = None) -> tuple[Path, bool]:
     W, H = size
     frames = max(1, round((d["den"] - d["tu"]) * FPS))
     secs = frames / FPS
@@ -75,11 +76,14 @@ def _doan(d: dict, info: dict | None, size, vua: str, folder: Path, thu: bool = 
             ve_chu(d["chu"], (W, H), png)
         text = ["-i", png]
         graph += "[nen];[nen][1:v]overlay=0:0,format=yuv420p"
+    if phu:
+        text += ["-f", "concat", "-safe", "0", "-i", _dai_phu_de(phu, secs, size, folder)]
+        graph += f"[nen2];[nen2][{2 if d.get('chu') else 1}:v]overlay=0:{vi_tri_phu_de(size)[0]},format=yuv420p"
     graph += "[v];"
     graph += (f"[0:a]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000,apad,atrim=0:{secs:.5f},"
               f"afade=t=in:d=0.06,afade=t=out:st={max(0, secs - .1):.3f}:d=0.1[a]" if sound else f"anullsrc=r=48000:cl=stereo,atrim=0:{secs:.5f}[a]")
     codec = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "26"] if thu else (["-c:v", "h264_nvenc", "-preset", "p5", "-cq", "20", "-b:v", "0"] if nvenc() else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "19"])
-    key = hashlib.sha1(json.dumps([BAN, d["video"], tep if d["loai"] == "html" else "", d["tu"], frames, graph, codec, d.get("chu", "")]).encode()).hexdigest()[:16]
+    key = hashlib.sha1(json.dumps([BAN, d["video"], tep if d["loai"] == "html" else "", d["tu"], frames, graph, codec, d.get("chu", ""), phu or []]).encode()).hexdigest()[:16]
     out = folder / f"{key}.mov"
     if out.exists():
         return out, False
@@ -93,7 +97,38 @@ def _doan(d: dict, info: dict | None, size, vua: str, folder: Path, thu: bool = 
     return out, True
 
 
-def dung(viec, giong: Path | None = None, nhac: Path | None = None, lufs: float = -12, luong: int = 0, thu: bool = False) -> dict:
+def _dai_phu_de(phu: list, secs: float, size, folder: Path) -> Path:
+    """Phụ đề của một đoạn thành một dải ảnh nối nhau: chỉ thêm một lớp phủ dù có bao nhiêu cụm chữ."""
+    def anh(line):
+        png = folder / f"phu-{hashlib.sha1(json.dumps([line, *size]).encode()).hexdigest()[:16]}.png"
+        if not png.exists():
+            ve_phu_de(line, size, png)
+        return png.name
+    rows, at = [], 0.0
+    for a, b, line in phu:
+        if a > at + .02:
+            rows.append((anh(""), a - at))
+        rows.append((anh(line), b - max(a, at)))
+        at = b
+    if at < secs:
+        rows.append((anh(""), secs - at))
+    body = "".join(f"file '{n}'\nduration {t:.3f}\n" for n, t in rows) + f"file '{rows[-1][0]}'\n"
+    out = folder / f"phu-{hashlib.sha1(body.encode()).hexdigest()[:16]}.txt"
+    out.write_text(body, encoding="utf-8")
+    return out
+
+
+def _chia_phu_de(lock: dict, subs: list) -> list[list]:
+    """Phụ đề của cả video chia về từng đoạn, theo giây trong đoạn."""
+    out, at = [], 0.0
+    for d in lock["doan"]:
+        secs = max(1, round((d["den"] - d["tu"]) * FPS)) / FPS
+        out.append([[round(max(a - at, 0), 3), round(min(b - at, secs), 3), s] for a, b, s in subs if a < at + secs - .02 and b > at + .02])
+        at += secs
+    return out
+
+
+def dung(viec, giong: Path | None = None, nhac: Path | None = None, lufs: float = -12, luong: int = 0, thu: bool = False, ra: Path | None = None) -> dict:
     if not viec.tep("duyet.json").exists():
         raise Loi(f"Chưa duyệt. Mở {viec.tep('bang-chon.html')} rồi chạy: cutonce duyet \"{viec.folder}\"")
     lock = doc_json(viec.tep("duyet.json"))
@@ -108,17 +143,26 @@ def dung(viec, giong: Path | None = None, nhac: Path | None = None, lufs: float 
     begun = time.time()
     folder = viec.tep("doan")
     folder.mkdir(exist_ok=True)
+    total = sum(max(1, round((d["den"] - d["tu"]) * FPS)) for d in lock["doan"]) / FPS
+    rows, silent = lich(viec.folder, lock) if not giong else ([], [])
+    if silent and not thu:
+        raise Loi(f"Nhịp {', '.join(map(str, silent))} có lời đọc nhưng chưa đọc thành tiếng. Chạy: cutonce doc \"{viec.folder}\"")
+    if rows:
+        giong = tron(rows, total, folder / f"loi-{'thu' if thu else 'chinh'}.wav")
+    subs = _chia_phu_de(lock, phu_de(rows)) if rows and lock.get("phu_de", True) else [None] * len(lock["doan"])
+    music = lock.get("nhac") or {}
+    if not nhac and music.get("tep"):
+        nhac = viec.tep(music["tep"])
     infos = {d["tep"]: None if d["loai"] == "html" else do_video(Path(d["tep"])) for d in lock["doan"]}
     # x264 tự dùng nhiều lõi: quá 2-4 đoạn một lúc chỉ tranh nhau
     with ThreadPoolExecutor(luong or (3 if nvenc() else min(4, max(2, (os.cpu_count() or 2) // 4)))) as pool:
-        made = list(pool.map(lambda d: _doan(d, infos[d["tep"]], size, lock["vua"], folder, thu), lock["doan"]))
+        made = list(pool.map(lambda x: _doan(x[0], infos[x[0]["tep"]], size, lock["vua"], folder, thu, x[1]), zip(lock["doan"], subs)))
     # đường dẫn tương đối: không vướng dấu nháy hay chữ có dấu trong tên thư mục
     listing = folder / ("noi-thu.txt" if thu else "noi.txt")
     listing.write_text("".join(f"file '{p.name}'\n" for p, _ in made), encoding="utf-8")
-    total = sum(max(1, round((d["den"] - d["tu"]) * FPS)) for d in lock["doan"]) / FPS
     inputs, mix = ["-f", "concat", "-safe", "0", "-i", str(listing)], ["[0:a]anull[g]"]
     names = ["[g]"]
-    for i, (file, vol, loop) in enumerate(((giong, 1.0, False), (nhac, 0.12, True))):
+    for i, (file, vol, loop) in enumerate(((giong, 1.0, False), (nhac, float(music.get("to", 0.12)), True))):
         if file:
             if not Path(file).exists():
                 raise Loi(f"Không thấy {file}")
@@ -128,17 +172,20 @@ def dung(viec, giong: Path | None = None, nhac: Path | None = None, lufs: float 
             mix.append(f"[{n}:a]aresample=48000,aformat=channel_layouts=stereo,volume={vol},apad,atrim=0:{total:.4f}{fade}[m{i}]")
             names.append(f"[m{i}]")
     noisy = giong or nhac or any(d["loai"] == "loi" and infos[d["tep"]]["audio"] for d in lock["doan"])
-    level = f",loudnorm=I={lufs}:TP=-1.5:LRA=11,aresample=48000" if noisy else ""
+    level = f",loudnorm=I={lufs}:TP=-1.5:LRA=11,aresample=48000" if noisy and not thu else ""  # xem thử: bỏ bước cân tiếng cho nhanh
     graph = ";".join(mix) + f";{''.join(names)}amix=inputs={len(names)}:normalize=0{level}[a]"
-    out = viec.tep("ban-thu.mp4" if thu else "ban-dung.mp4")
+    out = ra or viec.tep("ban-thu.mp4" if thu else "ban-dung.mp4")
     part = out.with_suffix(".tam.mp4")
     done = chay([FFMPEG, "-v", "error", "-y", "-nostdin", *inputs, "-filter_complex", graph, "-map", "0:v", "-map", "[a]", "-c:v", "copy",
                  "-c:a", "aac", "-b:a", "192k", "-t", f"{total:.4f}", "-movflags", "+faststart", part])
     if done.returncode:
         raise Loi("Ghép không được: " + done.stderr.decode("utf-8", "replace")[-300:])
-    os.replace(part, out)
+    try:
+        os.replace(part, out)
+    except PermissionError as error:
+        raise Loi(f"{out.name} đang mở ở chương trình khác. Đóng nó rồi dựng lại.") from error
     return {"tep": str(out), "lam_moi": sum(new for _, new in made), "dung_lai": sum(not new for _, new in made), "giay_video": round(total, 3),
-            "giay_lam": round(time.time() - begun, 1), "loi": kiem(viec, out, lock, size, total, bool(noisy))}
+            "giay_lam": round(time.time() - begun, 1), "loi": [] if ra else kiem(viec, out, lock, size, total, bool(noisy))}
 
 
 def kiem(viec, out: Path, lock: dict, size, total: float, noisy: bool) -> list[str]:
