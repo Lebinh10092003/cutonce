@@ -87,7 +87,7 @@ Xem `vi-du/dan-y.json`. Mỗi nhịp có `giay`, `loai` (`hinh` hoặc `loi`), `
 
 - Hai loại cảnh trông gần giống nhau (úp rổ và ném rổ) dễ bị lẫn. Ghi cảnh dễ nhầm vào `de_nham` thì đỡ hẳn. Xem `docs/KET-QUA-DO.md`.
 - Lệnh gọi `claude` và `agy` viết theo tài liệu chính thức và đã thử với lệnh giả. **Chưa chạy với tài khoản thật.**
-- Chưa chạy trên Windows và card NVIDIA. Mới thử trên Linux, chỉ có CPU.
+- Kiểm thử tự động đạt trên Windows và Linux (không card đồ hoạ; phần gọi AI giả lập chỉ thử trên Linux). Chưa thử với card NVIDIA, với seek2mp4 trên Windows, hay với một kho lớn thật.
 - Video HDR (HLG, PQ) được đổi về màu thường, mới thử với hình mẫu, chưa thử với clip iPhone thật. D-Log của DJI chưa được chỉnh màu.
 - Ảnh của các cảnh ứng viên được gửi cho Claude hoặc Antigravity để chọn. Kho có hình không được phép gửi đi thì dùng `--khong-ai`.
 - Chưa có phụ đề chạy theo lời, chuyển cảnh: đó là việc của VideoStudio hoặc CapCut.
