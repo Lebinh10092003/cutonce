@@ -245,3 +245,65 @@ def test_nhac_ha_xuong_khi_co_nguoi_noi():
     env = ha(3 * HZ, [(1.0, 2.0)])
     assert env[0] == 1 and abs(env[int(1.5 * HZ)] - NHUONG) < 1e-6 and env[-1] == 1 and NHUONG < env[int(2.1 * HZ)] < 1
     assert (np.abs(np.diff(env)) < .01).all()        # không giật
+
+
+def test_moi_the_do_hoa_deu_dung_duoc(tmp_path):
+    from cutonce import the
+    for kind, m in the.MUC.items():
+        rong = the.chuan({"the": kind, "o": {f["ma"]: "" for f in m["o"]}})         # người dùng xoá hết chữ
+        dai_ = the.chuan({"the": kind, "o": {f["ma"]: "chữ rất dài không có điểm dừng " * 12 for f in m["o"]}, "nen": ""})
+        for c in (the.chuan({"the": kind}), rong, dai_):
+            sap = the._sap(c, (270, 480), 1)
+            for t in (0, sap[2] * .4, sap[2]):
+                assert the.khung_the(sap, t).size == sap[:2]
+        out, n = the.dung_the(the.chuan({"the": kind}), (270, 480), 1, 30, tmp_path)
+        assert out.exists() and 1 <= n <= 30
+        assert the.anh_mau(kind)[:4] == b"\x89PNG"
+    with pytest.raises(Loi):
+        the.chuan({"the": "../x"})
+
+
+def test_viet_so_kieu_viet():
+    from cutonce.the import so_viet, viet_so
+    assert so_viet("1.250") == (1250, 0) and so_viet("4,5") == (4.5, 1) and so_viet("4.5") == (4.5, 1) and so_viet("1.250.000,75") == (1250000.75, 2)
+    assert so_viet("abc") is None and viet_so(1250000.5, 1) == "1.250.000,5" and viet_so(40, 0) == "40"
+
+
+def test_the_nam_tren_hinh_va_giu_khung_cuoi(xuong):
+    st = them(xuong, "đỏ", "vàng")
+    st["lop"] = [{"loai": "hinh", "clip": [{"loai": "the", "the": "vong", "o": {"so": "50", "nhan": ""}, "bat": .1, "dai": 1.9, "nen": "#0000ff"}]}]
+    st = xuong.luu(st)
+    assert st["lop"][0]["clip"][0]["kho"][0] > .3 and st["the"][0]["ma"] == "so"
+    film = xuong.tep(Path(xuong.xem_thu()["tep"]).name)
+    assert khung_o(film, .05)[480 - 90, 270 - 130][2] < 120
+    for t in (.8, 1.9):                                                            # qua chỗ nối hai cảnh vẫn liền
+        assert khung_o(film, t)[480 - 90, 270 - 130][2] > 180
+
+
+def test_tro_chuyen_nhieu_luot(xuong, cli_gia):
+    st = them(xuong, "đỏ", "vàng")
+    st["lop"] = [{"loai": "hinh", "clip": [{"id": "cu", "loai": "chu", "chu": "chữ cũ", "bat": .2, "dai": .5}, {"id": "bo", "loai": "chu", "chu": "bỏ đi", "bat": 1.2, "dai": .5}]}]
+    xuong.luu(st)
+    tra = lambda **k: [{"type": "result", "is_error": False, "usage": {}, "structured_output": {"doan": [], "lop": [], **k}}]
+    cli_gia("claude", tra(noi="Đã sửa.", lop=[{"viec": "sua", "id": "cu", "chu": "chữ mới"}, {"viec": "xoa", "id": "bo"}, {"viec": "them", "canh": 2, "lech": .1, "the": "gia", "o": [{"k": "gia", "v": "35.000đ"}]}]))
+    r = xuong.nho_ai("đổi chữ, thêm giá 35.000đ")
+    assert r["doan"] == [] and [o["viec"] for o in r["lop"]] == ["sua", "xoa", "them"]
+    assert r["lop"][0]["clip"]["chu"] == "chữ mới" and r["lop"][2]["clip"]["o"] == {"ten": "", "gia": "35.000đ", "cu": ""} and r["lop"][2]["canh"] == 2
+    cli_gia("claude", tra(noi="Nên mở bằng câu hỏi."))
+    r = xuong.nho_ai("mở đầu thế nào?")
+    sent = cli_gia.goi("claude")[-1]["stdin"]
+    assert "đổi chữ, thêm giá" in sent and "[cu]" in sent and r["lop"] == [] and len(r["tro_chuyen"]) == 4
+    cli_gia("claude", tra(noi="x", lop=[{"viec": "xoa", "id": "khong-co"}]))
+    with pytest.raises(Loi):
+        xuong.nho_ai("xoá đi", tools=("claude",))
+    assert len(xuong.tro_chuyen()) == 4                                            # lượt hỏng không ghi vào lịch sử
+
+
+def test_hai_cua_so_khong_ghi_de_nhau(xuong):
+    st = them(xuong, "đỏ")
+    mot = xuong.luu({**st, "cua_so": "A"})
+    xuong.luu({**mot, "cua_so": "B"})                                              # B mở sau, có bản mới nhất: được
+    with pytest.raises(Loi, match="cửa sổ khác"):
+        xuong.luu({**mot, "cua_so": "A"})
+    moi = xuong.trang_thai()
+    assert xuong.luu({**moi, "cua_so": "A"}) and xuong.luu({**moi, "cua_so": "A"})  # tải lại rồi thì sửa tiếp, lưu dồn dập vẫn được

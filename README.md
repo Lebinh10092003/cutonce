@@ -77,13 +77,14 @@ cutonce xuong viec\tet     # mở trong trình duyệt; việc mới hay việc 
 - **Các lớp:** chữ, ảnh, video chồng, nền màu, nhạc và tiếng động; ẩn, khoá, đổi thứ tự. Nhạc tự nhỏ lại khi có người nói.
 - **Sửa ngay trên hình:** bấm vào chữ hay ảnh để chọn, kéo để dời (hút vào giữa), kéo góc để đổi cỡ, xoay, bấm đúp để sửa chữ.
 - **Giọng đọc và phụ đề:** ghi lời ở từng cảnh, bấm Đọc lời; phụ đề chỉnh được cỡ, màu, phông, vị trí. Thêm phông: bỏ tệp .ttf vào thư mục `phong` trong thư mục kho.
-- **Nhờ AI:** gõ yêu cầu để AI dựng bản đầu hoặc sửa bản đang có. Mỗi lần sửa là một lần gọi, chỉ gửi chữ, hoàn tác được.
+- **Thẻ đồ hoạ động:** 16 thẻ vẽ sẵn: con số chạy, danh sách, tên và chức danh, tiêu đề, so sánh, biểu đồ, vòng phần trăm, trích dẫn, bước, nút kêu gọi, cửa sổ lệnh, đếm ngược, khoanh tròn, mũi tên, thẻ giá, màn kết. Sửa chữ, màu, phông ngay trong trang.
+- **Chat với AI:** nhớ các lượt trước; sửa cảnh, chữ, lời đọc và thẻ, hoặc chỉ góp ý khi bạn hỏi. Mỗi lần gửi là một lần gọi, chỉ gửi chữ, hoàn tác được.
 - **Phím tắt:** J K L, I O, S, Delete, Ctrl + C X V D A Z. Danh sách đầy đủ ở nút Phím tắt.
 - **Xuất:** thường hoặc chất lượng cao, rồi tự kiểm màn đen, hình đứng, âm lượng.
 
 Vì sao nhanh: phim được chia thành mảnh khoảng 3 giây và nhớ theo nội dung, sửa đâu chỉ dựng lại mảnh đó; tiếng trộn riêng nên chỉnh âm lượng không dựng lại hình.
 
-Xưởng là một máy chủ nhỏ viết bằng thư viện có sẵn của Python, chỉ nghe trên máy này, không cần Node.js. Chưa có so với VideoStudio: kho thẻ đồ hoạ động (Remotion) và ô chat nhiều lượt với Claude. Đồ hoạ động vẫn thêm được bằng trang HTML, xem mục "Chữ và đồ hoạ".
+Xưởng là một máy chủ nhỏ viết bằng thư viện có sẵn của Python, chỉ nghe trên máy này, không cần Node.js. Cần đồ hoạ riêng thì thêm bằng trang HTML, xem mục "Chữ và đồ hoạ".
 
 ## Đọc hai tầng
 

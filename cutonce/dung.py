@@ -1,6 +1,7 @@
 """Dựng từ bản đã duyệt: hình theo từng mảnh được nhớ lại (hinh.py), tiếng trộn riêng (am.py), rồi ghép và tự kiểm."""
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import time
@@ -25,22 +26,37 @@ def ma_nguon(d: dict) -> str:
     return d.get("nguon") or (f"c{d['canh']}" if d.get("canh") is not None else "h" + d["video"].rpartition("#")[0])
 
 
+_DA_DO: dict[tuple, dict] = {}
+
+
+def _do_nho(path: Path) -> dict:
+    """Đo một tệp, nhớ tới khi tệp đổi: phim 200 cảnh mà lần sửa nào cũng hỏi lại 200 tệp thì mất hơn 10 giây."""
+    at = path.stat()
+    key = (str(path), at.st_mtime_ns, at.st_size)
+    if key not in _DA_DO:
+        _DA_DO[key] = do_anh(path) if path.suffix.lower() in (".png", ".jpg") else do_video(path)
+    return _DA_DO[key]
+
+
 def _do_nguon(lock: dict, goc: Path) -> dict:
     """Đo mỗi tệp nguồn một lần. Tệp trong thư mục việc được ghi bằng đường dẫn tương đối."""
-    infos, lost = {}, []
+    need, lost = {}, []
     for c in [*lock["doan"], *(c for t in lock["lop"] for c in t["clip"])]:
-        if c["loai"] in ("html", "chu") or str(c.get("nguon", ""))[:1] == "m" or not c.get("tep"):
+        if c["loai"] in ("html", "chu", "the") or str(c.get("nguon", ""))[:1] == "m" or not c.get("tep"):
             continue
         path = Path(c["tep"]) if Path(c["tep"]).is_absolute() else goc / c["tep"]
         c["tep"] = str(path)
         if not path.exists():
             lost.append(path.name)
-        elif c["loai"] != "am" and c["nguon"] not in infos:
-            infos[c["nguon"]] = do_anh(path) if path.suffix.lower() in (".png", ".jpg") else do_video(path)
-        if c["loai"] == "loi" and c["nguon"] in infos:
-            c["co_tieng"] = infos[c["nguon"]]["audio"]
+        elif c["loai"] != "am":
+            need[c["nguon"]] = path
     if lost:
         raise Loi("Không thấy tệp nguồn (đã chuyển chỗ? chạy lại cutonce nap): " + "; ".join(sorted(set(lost))[:5]))
+    with ThreadPoolExecutor(8) as pool:
+        infos = dict(zip(need, pool.map(_do_nho, need.values())))
+    for d in lock["doan"]:
+        if d["loai"] == "loi" and d["nguon"] in infos:
+            d["co_tieng"] = infos[d["nguon"]]["audio"]
     return infos
 
 
@@ -94,10 +110,21 @@ def dung(viec, giong: Path | None = None, nhac: Path | None = None, lufs: float 
     listing = folder / ("noi-thu.txt" if thu else "noi.txt")
     listing.write_text("".join(f"file '{p.name}'\n" for p, _ in made), encoding="utf-8")
     level = ["-af", f"loudnorm=I={lufs}:TP=-1.5:LRA=11,aresample=48000"] if noisy and not thu else []  # xem thử: bỏ bước cân tiếng cho nhanh
+    sound_in, sound_out = [wav], [*level, "-c:a", "aac", "-b:a", "192k"]
+    if thu:
+        # tiếng không đổi thì dùng lại bản đã nén: phim dài đỡ vài giây mỗi lần sửa hình
+        with open(wav, "rb") as f:
+            aac = folder / f"tieng-{hashlib.file_digest(f, 'sha1').hexdigest()[:16] if hasattr(hashlib, 'file_digest') else hashlib.sha1(f.read()).hexdigest()[:16]}.m4a"
+        if not aac.exists():
+            done = chay([FFMPEG, "-v", "error", "-y", "-nostdin", "-i", wav, "-c:a", "aac", "-b:a", "128k", aac.with_suffix(".tam.m4a")])
+            if done.returncode:
+                raise Loi("Nén tiếng không được: " + done.stderr.decode("utf-8", "replace")[-200:])
+            os.replace(aac.with_suffix(".tam.m4a"), aac)
+        os.utime(aac)
+        sound_in, sound_out = [aac], ["-c:a", "copy"]
     out = ra or viec.tep("ban-thu.mp4" if thu else "ban-dung.mp4")
     part = out.with_suffix(".tam.mp4")
-    done = chay([FFMPEG, "-v", "error", "-y", "-nostdin", "-f", "concat", "-safe", "0", "-i", listing, "-i", wav, "-map", "0:v", "-map", "1:a", "-c:v", "copy", *level,
-                 "-c:a", "aac", "-b:a", "128k" if thu else "192k", "-t", f"{total:.4f}", "-movflags", "+faststart", part])
+    done = chay([FFMPEG, "-v", "error", "-y", "-nostdin", "-f", "concat", "-safe", "0", "-i", listing, "-i", *sound_in, "-map", "0:v", "-map", "1:a", "-c:v", "copy", *sound_out, "-t", f"{total:.4f}", "-movflags", "+faststart", part])
     if done.returncode:
         raise Loi("Ghép không được: " + done.stderr.decode("utf-8", "replace")[-300:])
     try:

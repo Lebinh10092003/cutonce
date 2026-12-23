@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cutonce"
-version = "0.5.0"
+version = "0.6.0"
 description = "Đọc kho video một lần, tìm cảnh theo nghĩa, chọn một lượt, dựng lại đúng đoạn bị đổi. Không dùng API trả phí."
 requires-python = ">=3.10"
 license = "LicenseRef-PolyForm-Noncommercial-1.0.0"

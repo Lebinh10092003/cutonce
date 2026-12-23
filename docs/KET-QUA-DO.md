@@ -166,3 +166,16 @@ Chênh lệch 1–2 điểm nằm trong mức ngẫu nhiên. Cái giá: máy đa
 Chỗ nối giữa các mảnh: so từng khung với bản dựng liền một mạch, nguồn 25, 29,97, 30 và 60 hình/giây ở tốc độ 0,5×, 1×, 1,7×: 0 khung lệch.
 
 Chưa so trực tiếp thời gian với VideoStudio trên cùng một phim.
+
+
+# Bản 0.6: thẻ đồ hoạ, chat, phim dài
+
+Cùng máy, ngày 23/12/2026.
+
+| Việc | 0.5 | 0.6 |
+|---|---|---|
+| Sửa hoặc dời chữ, phim 40 giây | 1,4–1,5 giây | 0,5 giây |
+| Chỉnh màu một cảnh | 1,8 giây | 0,7 giây |
+| Sửa một cảnh, phim 10 phút, 200 cảnh | 18,7 giây | 1,8 giây |
+
+Nhờ hai việc: nhớ thông số tệp nguồn (trước đây lần nào cũng hỏi lại từng tệp) và dùng lại phần tiếng đã nén khi tiếng không đổi. Vẽ một khung thẻ ở nửa cỡ: 2–39 ms.

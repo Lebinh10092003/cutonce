@@ -12,6 +12,7 @@ from .ban import CHUYEN, FPS, chinh, kieu_chu, moc, so_khung
 from .chu import ve_chu, ve_lop_chu, ve_phu_de, vi_tri_phu_de
 from .chung import FFMPEG, Loi, chay
 from .quet import do as do_video
+from .the import chuan, dung_the
 from .web import dau_van, dung_trang
 
 BAN = 4      # đổi cách dựng thì tăng số này để các mảnh cũ được làm lại
@@ -157,6 +158,9 @@ def _phu(L: _Lenh, nen: str, c: dict, off: int, tu: int, frames: int, total: int
             x = L.tep([], png, png.name) + RGB + "format=yuva420p"
         if c.get("co", 1) != 1:
             x += f",scale=trunc(iw*{c['co']:g}/2)*2:-2:flags=lanczos"
+    elif c["loai"] == "the":
+        film, n = dung_the(chuan(c), L.size, c.get("co", 1), total, L.folder)
+        x = f"{L.tep(['-ss', f'{min(off, n - 1) / FPS:.5f}'], film, film.name)}fps={FPS}:start_time=0,{RGB}format=yuva420p"
     else:
         name, head, info = L.nguon(c, c.get("tu", 0) + off / FPS * c.get("toc", 1), frames)
         x = f"{name}{head}{mau(info.get('hdr', ''))}"

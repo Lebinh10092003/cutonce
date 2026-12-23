@@ -15,12 +15,13 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .ai import hoi
-from .chung import FFMPEG, FFPROBE, Loi, chay, doc_json
+from .chung import FFMPEG, FFPROBE, Loi, chay, doc_json, ghi_json
 from .am import song
 from .ban import CHUYEN, FPS, KHO, chinh, chuyen, dai, doi_lop, kieu_chu, ma, moc, nang_cap, so
 from .chu import ds_phong, ve_lop_chu
 from .dung import do_anh, dung, ma_nguon
-from .giong import MAC_DINH, MAY, doc_het, lich, python_giong
+from .giong import MAC_DINH, MAY, cai, doc_het, lich, python_giong
+from . import the
 from .kho import Kho
 from .quet import do as do_video
 from .tim import CO_THAT, bien, tim_hinh, tim_loi
@@ -31,10 +32,14 @@ ANH = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff"}
 PHIM = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi"}
 TO_NHAT = 8_000_000_000
 KIEU = {".mp4": "video/mp4", ".jpg": "image/jpeg", ".html": "text/html; charset=utf-8", ".json": "application/json; charset=utf-8"}
-KHUON_SUA = {"type": "object", "required": ["doan", "noi"], "properties": {"noi": {"type": "string"}, "doan": {"type": "array", "items": {
-    "type": "object", "required": ["goc", "giay", "chu", "doc"], "properties": {
-        "goc": {"type": "integer"}, "giay": {"type": "number"}, "toc": {"type": "number"}, "chuyen": {"type": "string"}, "chu": {"type": "string"}, "doc": {"type": "string"},
-        "tim": {"type": "array", "items": {"type": "string"}}}}}}}
+CHUOI, SO_ = {"type": "string"}, {"type": "number"}
+KHUON_SUA = {"type": "object", "required": ["noi", "doan", "lop"], "properties": {
+    "noi": CHUOI,
+    "doan": {"type": "array", "items": {"type": "object", "required": ["goc", "giay", "chu", "doc"], "properties": {
+        "goc": {"type": "integer"}, "giay": SO_, "toc": SO_, "chuyen": CHUOI, "chu": CHUOI, "doc": CHUOI, "tim": {"type": "array", "items": CHUOI}}}},
+    "lop": {"type": "array", "items": {"type": "object", "required": ["viec"], "properties": {
+        "viec": {"type": "string", "enum": ["them", "sua", "xoa"]}, "id": CHUOI, "canh": {"type": "integer"}, "lech": SO_, "dai": SO_, "the": CHUOI, "chu": CHUOI,
+        "vi_tri": {"type": "string", "enum": ["tren", "giua", "duoi"]}, "o": {"type": "array", "items": {"type": "object", "required": ["k", "v"], "properties": {"k": CHUOI, "v": CHUOI}}}}}}}}
 
 
 class Xuong:
@@ -43,7 +48,7 @@ class Xuong:
         self.mat, self.may = mat, may or MAY
         self.viec = Viec(self.kho, Path(folder), mat, bao=self._tin)
         self.khoa_kho, self.khoa_dung, self.khoa_viec = threading.RLock(), threading.Lock(), threading.Lock()
-        self.tin, self.ban = "", 0
+        self.tin, self.ban, self.chu = "", 0, ""
         self.nguon: dict[str, dict] = {}
         self.song: dict[str, list[int]] = {}
         self.anh_nho: dict[str, bytes] = {}
@@ -123,6 +128,10 @@ class Xuong:
             for t in lock["lop"]:
                 clips = []
                 for c in t["clip"]:
+                    if c["loai"] == "the":
+                        w, h = the.co_the(the.chuan(c), size)
+                        clips.append({**c, "ten": the.MUC[c["the"]]["ten"], "kho": [round(w / W, 4), round(h / H, 4)]})
+                        continue
                     if c["loai"] == "chu":
                         w, h = ve_lop_chu(kieu_chu(c), size, None)
                         clips.append({**c, "ten": c["chu"], "kho": [round(w / W, 4), round(h / H, 4)]})
@@ -134,15 +143,19 @@ class Xuong:
                 layers.append({"id": t["id"], "ten": t["ten"], "loai": t["loai"], "an": bool(t.get("an")), "khoa": bool(t.get("khoa")), "clip": clips})
             plan = self.viec.tep("dan-y.json")
             mine = [f for name in ("tep", "nhac") if self.viec.tep(name).is_dir() for f in sorted(self.viec.tep(name).iterdir()) if f.suffix.lower() in NHAC | PHIM | {".png", ".jpg"} and f.name[:1] != "."]
-            return {"ten": (doc_json(plan).get("tieu_de") if plan.exists() else "") or self.viec.ten, "khung": lock["khung"], "kho_khung": [W, H], "vua": lock.get("vua", "tu-dong"), "doan": out, "lop": layers,
+            return {"dua_tren": self.ban, "ten": (doc_json(plan).get("tieu_de") if plan.exists() else "") or self.viec.ten, "khung": lock["khung"], "kho_khung": [W, H], "vua": lock.get("vua", "tu-dong"), "doan": out, "lop": layers,
                     "giong": lock.get("giong") or MAC_DINH, "phu_de": lock.get("phu_de", True), "kieu_phu": lock.get("kieu_phu") or {}, "co_giong": bool(python_giong()) or self.may is not MAY,
-                    "phong": list(ds_phong()), "tep_rieng": [{"nguon": f"f{f.parent.name}/{f.name}", "ten": f.name, "kieu": "am" if f.suffix.lower() in NHAC else "anh" if f.suffix.lower() in ANH else "hinh"} for f in mine],
+                    "phong": list(ds_phong()), "the": the.cho_trang(), "tro_chuyen": self.tro_chuyen(), "tep_rieng": [{"nguon": f"f{f.parent.name}/{f.name}", "ten": f.name, "kieu": "am" if f.suffix.lower() in NHAC else "anh" if f.suffix.lower() in ANH else "hinh"} for f in mine],
                     "kho": self.kho.dem(), "co_ban": self.viec.tep("ban-dung.mp4").exists()}
 
     def luu(self, data: dict) -> dict:
         """Nhận bản của trang, kiểm từng số rồi ghi. Không tin bất cứ thứ gì ngoài mã nguồn và các con số."""
         if data.get("khung") not in KHO or data.get("vua") not in ("tu-dong", "phu", "mo") or not isinstance(data.get("doan"), list) or len(data["doan"]) > 1000 or not isinstance(data.get("lop", []), list) or len(data.get("lop", [])) > 40:
             raise Loi("Bản gửi lên không đúng khuôn.")
+        tab = str(data.get("cua_so", ""))[:40]
+        if tab and self.chu and self.chu != tab and data.get("dua_tren") != self.ban:
+            raise Loi("Video này vừa được sửa ở một cửa sổ khác. Tải lại trang (F5) để lấy bản mới nhất rồi sửa tiếp.")
+        self.chu = tab or self.chu
         doan, layers, ids = [], [], set()
         with self.khoa_kho:
             for i, x in enumerate(data["doan"], 1):
@@ -172,6 +185,11 @@ class Xuong:
                         if kind == "am":
                             raise Loi("Chữ không đặt được trên lớp âm thanh.")
                         clips.append({**c, "loai": "chu", **kieu_chu(x)})
+                        continue
+                    if x.get("loai") == "the":
+                        if kind == "am":
+                            raise Loi("Thẻ không đặt được trên lớp âm thanh.")
+                        clips.append({**c, "loai": "the", **the.chuan(x)})
                         continue
                     key = str(x["nguon"])
                     n = self._tim_nguon(key)
@@ -256,16 +274,29 @@ class Xuong:
             self.ban += 1
             return {**self.trang_thai(), "noi": f"Đã đọc {n} câu mới" + (f", kéo dài {longer} cảnh cho vừa lời" if longer else "") + "."}
 
+    def tro_chuyen(self) -> list[dict]:
+        path = self.viec.tep("tro-chuyen.json")
+        return doc_json(path) if path.exists() else []
+
     def nho_ai(self, ask: str, tools=("claude", "agy")) -> dict:
-        """Một lần gọi: AI nhận dòng thời gian dạng chữ, trả lại dòng thời gian mới. Code tìm cảnh thay và giữ mọi luật; trang áp vào và hoàn tác được."""
+        """Một lượt trò chuyện = một lần gọi, chỉ gửi chữ. AI nhận vài lượt gần nhất và dòng thời gian hiện tại, trả lại phần cần đổi.
+        Code tìm cảnh thay và giữ mọi luật; trang áp vào và hoàn tác được. Hỏi thì AI chỉ trả lời, không đổi gì."""
         with self.khoa_viec:
+            ask = ask.strip()[:2000]
+            if not ask:
+                raise Loi("Gõ điều bạn muốn sửa hoặc muốn hỏi.")
             lock = self.khoa()
-            cards = self.kho.canh([d["canh"] for d in lock["doan"]])
+            cards, starts = self.kho.canh([d["canh"] for d in lock["doan"]]), [f / FPS for f in moc(lock)]
             lines = []
             for i, d in enumerate(lock["doan"], 1):
                 src, card = self._nho(d), json.loads((cards[d["canh"]]["card"] if d.get("canh") in cards else None) or "{}")
-                lines.append(f"{i}. {dai(d):.1f}s (tối đa {(src['hi'] - src['lo']) / d.get('toc', 1):.1f}s) | tốc độ {d.get('toc', 1):g} | chuyển vào: {(d.get('chuyen') or {}).get('kieu', '-')} | hình: {card.get('mo_ta') or d.get('ly_do') or Path(d['tep']).stem} | chữ đè: {d.get('chu') or '-'} | lời đọc: {d.get('doc') or '-'}")
-            n = len(lines)
+                lines.append(f"{i}. {dai(d):.1f}s (tối đa {(src['hi'] - src['lo']) / d.get('toc', 1):.1f}s) | tốc độ {d.get('toc', 1):g} | chuyển vào: {(d.get('chuyen') or {}).get('kieu', '-')} | hình: {card.get('mo_ta') or d.get('ly_do') or Path(d['tep']).stem or 'nền màu'} | chữ đè: {d.get('chu') or '-'} | lời đọc: {d.get('doc') or '-'}")
+            n, layers = len(lines), {c["id"]: c for t in lock["lop"] if not t.get("khoa") for c in t["clip"]}
+            above = []
+            for c in layers.values():
+                i = max([k for k, at in enumerate(starts) if at <= c["bat"] + .01] or [0])
+                what = "chữ: " + c["chu"] if c["loai"] == "chu" else f"thẻ {c['the']}: " + "; ".join(f"{k}={v}" for k, v in c["o"].items()) if c["loai"] == "the" else ("âm thanh: " if c["loai"] == "am" else "hình chồng: ") + Path(c["tep"]).name
+                above.append(f"[{c['id']}] cảnh {i + 1} + {c['bat'] - (starts[i] if starts else 0):.1f}s, dài {'hết phim' if c.get('het') else format(c['dai'], '.1f') + 's'} | {what[:300]}".replace("\n", " / "))
 
             def kiem(data):
                 for x in data.get("doan") or []:
@@ -273,21 +304,38 @@ class Xuong:
                         return f"mỗi đoạn cần goc từ 0 đến {n} và giay từ 0.3 đến 60"
                     if x["goc"] == 0 and not [t for t in x.get("tim") or [] if t.strip()]:
                         return "đoạn có goc = 0 phải ghi tim"
-                return "" if data.get("doan") else "danh sách doan trống"
-            self._tin("AI đang sửa")
-            data = hoi(self.kho, self.viec.ten, "sua", list(tools), f"""Sửa dòng thời gian của video theo yêu cầu. Trả TOÀN BỘ dòng thời gian mới, theo thứ tự phát.
-goc = số của đoạn cũ được giữ; goc = 0 là cảnh mới. giay = độ dài. chu = chữ đè, doc = lời đọc (tối đa 4 chữ mỗi giây); "" là không có.
-toc = tốc độ phát, 1 là thường (0.1-8). chuyen = kiểu chuyển từ cảnh trước vào: {", ".join(CHUYEN)}; "" là cắt thẳng.
-tim = chỉ ghi khi cần tìm cảnh khác trong kho: 2 câu tả thứ camera thấy, một tiếng Việt một tiếng Anh. Đoạn nào yêu cầu không nhắc tới thì giữ nguyên từng chữ.
-noi = một câu ngắn nói đã đổi gì.
+                total = len(data.get("doan") or []) or n
+                for x in data.get("lop") or []:
+                    if not isinstance(x, dict) or x.get("viec") not in ("them", "sua", "xoa"):
+                        return "viec phải là them, sua hoặc xoa"
+                    if x["viec"] != "them" and x.get("id") not in layers:
+                        return f"không có lớp {x.get('id')}"
+                    if x["viec"] == "them" and (not isinstance(x.get("canh"), int) or not 1 <= x["canh"] <= total):
+                        return f"thêm lớp cần canh từ 1 đến {total}"
+                    if x["viec"] == "them" and not (x.get("the") or str(x.get("chu") or "").strip()):
+                        return "thêm lớp cần the hoặc chu"
+                    if x.get("the") and x["the"] not in the.MUC:
+                        return "the phải là một trong " + ", ".join(the.MUC)
+                return "" if str(data.get("noi") or "").strip() else "thiếu noi"
+            self._tin("AI đang nghĩ")
+            before = self.tro_chuyen()
+            talk = "\n".join(f"{'AI' if x['ai'] else 'Chủ video'}: {x['chu'][:400]}" for x in before[-8:])
+            data = hoi(self.kho, self.viec.ten, "sua", list(tools), f"""Bạn là người dựng phim, đang trò chuyện với chủ video về dòng thời gian dưới đây. Chỉ đổi điều được yêu cầu.
+noi = câu trả lời ngắn cho chủ video: đã đổi gì, hoặc trả lời câu hỏi. Chỉ hỏi hoặc xin góp ý thì để doan và lop rỗng.
+doan = để RỖNG nếu mạch cảnh không đổi; nếu đổi thì trả TOÀN BỘ mạch cảnh mới theo thứ tự phát:
+  goc = số của cảnh cũ được giữ, 0 là cảnh mới. giay = độ dài. chu = chữ đè, doc = lời đọc (tối đa 4 chữ mỗi giây), "" là không có; cảnh không được nhắc tới thì giữ nguyên từng chữ.
+  toc = tốc độ, 1 là thường. chuyen = kiểu chuyển từ cảnh trước: {", ".join(CHUYEN)}; "" là cắt thẳng. tim = chỉ ghi khi cần tìm cảnh khác trong kho: 2 câu tả thứ camera thấy, một tiếng Việt một tiếng Anh.
+lop = chỉ những lớp cần đổi. viec = them, sua, xoa. id = lớp cần sửa, xoá. canh = số cảnh trong mạch SAU khi đổi, lech = giây tính từ đầu cảnh đó, dai = giây.
+  chu = lớp chữ thường. the + o = thẻ đồ hoạ động, o là các ô cần điền. vi_tri = tren, giua, duoi. Số liệu, tên, giá chỉ lấy từ lời chủ video, không tự đặt ra.
+  Các thẻ: {"; ".join(f"{m['ma']} ({m['ten']}: {', '.join(f['ma'] + '=' + f['ten'] for f in m['o'])})" for m in the.MUC.values())}
 
-YÊU CẦU: {ask.strip()[:2000]}
+{("CÁC LƯỢT TRƯỚC:" + chr(10) + talk + chr(10) * 2) if talk else ""}CHỦ VIDEO VỪA NÓI: {ask}
 
-DÒNG THỜI GIAN:
-""" + "\n".join(lines), KHUON_SUA, kiem, self.viec._san())
+MẠCH CẢNH:
+""" + "\n".join(lines) + ("\n\nCÁC LỚP:\n" + "\n".join(above) if above else ""), KHUON_SUA, kiem, self.viec._san())
             now, out, lost = self.trang_thai()["doan"], [], []
             used, seen = {d["canh"] for d in lock["doan"]}, set()
-            for x in data["doan"]:
+            for x in data.get("doan") or []:
                 base = dict(now[x["goc"] - 1]) if x["goc"] else {"giu_tieng": False, "ly_do": ""}
                 if x["goc"] in seen or not x["goc"]:
                     base.pop("id", None)
@@ -312,7 +360,32 @@ DÒNG THỜI GIAN:
                 if "chuyen" in x:
                     base["chuyen"] = {"kieu": x["chuyen"], "dai": (base.get("chuyen") or {}).get("dai", .5)} if x["chuyen"] in CHUYEN else None
                 out.append(base)
-            return {"doan": out, "noi": data["noi"] + (f" Kho không có cảnh: {'; '.join(lost)}." if lost else "")}
+            ops = []
+            for x in data.get("lop") or []:
+                if x["viec"] == "xoa":
+                    ops.append({"viec": "xoa", "id": x["id"]})
+                    continue
+                old = layers.get(x.get("id")) or {}
+                kind = x.get("the") or old.get("the", "")
+                clip = {}
+                if x["viec"] == "them" or x.get("dai"):
+                    clip["dai"] = min(60.0, max(.3, float(x.get("dai") or (the.MUC[kind]["giay"] if kind else 3))))
+                if kind:
+                    fill = {**(old.get("o") or {f["ma"]: "" for f in the.MUC[kind]["o"]}), **{str(p.get("k")): str(p.get("v", "")) for p in x.get("o") or [] if isinstance(p, dict)}}
+                    clip.update(loai="the", **the.chuan({**old, "the": kind, "o": fill}))
+                elif str(x.get("chu") or "").strip():
+                    clip.update({"loai": "chu", **kieu_chu({"vien": "#000000", "cochu": .085, "hieu": "truot", **old, "chu": x["chu"]})})
+                if x.get("vi_tri") in ("tren", "giua", "duoi"):
+                    clip["y"] = {"tren": -.27, "giua": 0, "duoi": .24}[x["vi_tri"]]
+                elif x["viec"] == "them":
+                    clip["y"] = 0 if kind else -.25
+                op = {"viec": x["viec"], "id": x.get("id"), "clip": clip}
+                if isinstance(x.get("canh"), int) and x["canh"] > 0:
+                    op.update(canh=x["canh"], lech=max(0.0, float(x.get("lech") or 0)))
+                ops.append(op)
+            say = data["noi"].strip()[:1500] + (f" Kho không có cảnh: {'; '.join(lost)}." if lost else "")
+            ghi_json(self.viec.tep("tro-chuyen.json"), [*before, {"ai": False, "chu": ask}, {"ai": True, "chu": say}][-60:])
+            return {"doan": out, "lop": ops, "noi": say, "tro_chuyen": self.tro_chuyen()}
 
     def tao(self, brief: str, secs: float, tools=("claude", "agy")) -> dict:
         """Từ một câu yêu cầu tới bản dựng đầu: dàn ý, tìm, xem, chọn. Nhịp kho không có cảnh thì để trống và báo lại."""
@@ -344,6 +417,12 @@ DÒNG THỜI GIAN:
             self._tin("Đang dựng bản chính")
             done = dung(self.viec, cao=cao)
             return {"loi": done["loi"], "giay_lam": done["giay_lam"], "tep": "/tep/ban-dung.mp4?" + str(time.time_ns()), "o_dau": done["tep"]}
+
+    def cai_giong(self) -> dict:
+        with self.khoa_viec:
+            if not python_giong():
+                cai(self._tin)
+            return {**self.trang_thai(), "noi": "Đã cài giọng đọc. Lần đọc đầu sẽ tải thêm mô hình."}
 
     def nhan_tep(self, name: str, stream, size: int) -> dict:
         """Tệp riêng người dùng kéo vào: ghi thẳng ra đĩa từng khúc (video vài GB không nằm trong bộ nhớ), đọc thử rồi mới nhận."""
@@ -490,6 +569,8 @@ def tao_may_chu(x: Xuong, cong: int = 0) -> tuple[ThreadingHTTPServer, str]:
                     return self._json({"tin": x.tin})
                 if path.startswith("/anh/") and (data := x.anh(unquote(path[5:]))):
                     return self._tra(200, data, KIEU[".jpg"], "max-age=86400")
+                if path.startswith("/the/") and (data := the.anh_mau(path[5:])):
+                    return self._tra(200, data, "image/png", "max-age=3600")
                 if path.startswith("/song/"):
                     return self._json(x.hinh_song(unquote(path[6:])))
                 if path.startswith("/tep/") and (file := x.tep(path[5:])) and file.is_file():
@@ -545,7 +626,7 @@ def tao_may_chu(x: Xuong, cong: int = 0) -> tuple[ThreadingHTTPServer, str]:
                         raise
                 body = self.rfile.read(size)
                 data = json.loads(body or b"{}")
-                viec = {"/api/luu": lambda: x.luu(data), "/api/xem": x.xem_thu, "/api/doc": x.doc, "/api/xuat": lambda: x.xuat(bool(data.get("cao"))), "/api/xoa-tep": lambda: x.xoa_tep(str(data["nguon"])), "/api/giong": lambda: {"giong": x.may.ds()},
+                viec = {"/api/luu": lambda: x.luu(data), "/api/xem": x.xem_thu, "/api/doc": x.doc, "/api/cai-giong": x.cai_giong, "/api/xuat": lambda: x.xuat(bool(data.get("cao"))), "/api/xoa-tep": lambda: x.xoa_tep(str(data["nguon"])), "/api/giong": lambda: {"giong": x.may.ds()},
                         "/api/tim": lambda: x.tim(str(data["cau"]), float(data.get("giay", 1)), bool(data.get("loi"))),
                         "/api/ai": lambda: x.nho_ai(str(data["yeu_cau"])), "/api/tao": lambda: x.tao(str(data["de_bai"]), float(data.get("giay", 30)))}.get(url.path)
                 self._json(viec() if viec else {"loi_chung": "không có lệnh này"}, 200 if viec else 404)

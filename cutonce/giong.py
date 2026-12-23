@@ -54,7 +54,7 @@ class May:
             return
         python = python_giong()
         if not python:
-            raise Loi("Chưa cài giọng đọc. Chạy một lần: cutonce giong-cai")
+            raise Loi("Chưa cài giọng đọc. Bấm “Cài giọng đọc” trong xưởng, hoặc chạy một lần: cutonce giong-cai")
         env = {**os.environ, "PYTHONUTF8": "1"}
         self.child = subprocess.Popen([str(python), "-I", "-X", "utf8", str(Path(__file__).with_name("giong_may.py"))], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                       stderr=subprocess.DEVNULL, creationflags=NO_WINDOW, env=env)
