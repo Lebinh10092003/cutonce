@@ -9,6 +9,7 @@ import shutil
 import time
 from pathlib import Path
 
+from . import caidat
 from .chung import Loi, chay
 
 BO = {"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS",
@@ -86,6 +87,8 @@ def doc_phong_bi(stdout: bytes) -> tuple[dict | None, dict, str]:
 
 def hoi(kho, job: str, step: str, tools: list[str], prompt: str, schema: dict, kiem, folder: Path, images: list[str] = (), models: dict | None = None) -> dict:
     """Hỏi công cụ đầu tiên dùng được. `kiem(data)` trả "" khi đúng, hoặc câu nói rõ sai ở đâu (được đưa vào lần hỏi lại duy nhất)."""
+    if caidat.doc()["rieng_tu"]:
+        raise Loi("Chế độ riêng tư đang bật nên CutOnce không gọi AI bên ngoài. Tìm cảnh, dựng, giọng đọc vẫn chạy trên máy. Tắt ở trang chủ nếu muốn dùng AI.")
     reasons = []
     for tool in tools:
         exe = co(tool)
@@ -96,6 +99,7 @@ def hoi(kho, job: str, step: str, tools: list[str], prompt: str, schema: dict, k
         for attempt in range(2):
             cmd, stdin = lenh(tool, exe, prompt + fix, schema, list(images), (models or {}).get(tool), folder)
             begun = time.time()
+            caidat.ghi_gui(job, step, tool, len(prompt), list(images))
             done = chay(cmd, 900, cwd=str(folder), env=moi_truong(), **({"input": stdin.encode("utf-8")} if stdin is not None else {}))
             data, used, why = doc_phong_bi(done.stdout)
             if data is None and not why.strip():

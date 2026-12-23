@@ -179,3 +179,14 @@ Cùng máy, ngày 23/12/2026.
 | Sửa một cảnh, phim 10 phút, 200 cảnh | 18,7 giây | 1,8 giây |
 
 Nhờ hai việc: nhớ thông số tệp nguồn (trước đây lần nào cũng hỏi lại từng tệp) và dùng lại phần tiếng đã nén khi tiếng không đổi. Vẽ một khung thẻ ở nửa cỡ: 2–39 ms.
+
+
+# Bản 0.7: trang chủ, cắt bằng chữ, mẫu, riêng tư
+
+Cùng máy, ngày 23/12/2026. Đi hết đường của người mới trong trình duyệt thật, không gõ lệnh: nạp thư mục, tạo video, cắt, áp nhận diện, xuất.
+
+- Nạp 7 video (48 giây) và chép lời 1 video 12,8 giây: 9 giây, mô hình đã tải sẵn.
+- Clip nói 12,8 giây có một câu nói nhầm: chọn chữ, cắt, rồi bỏ khoảng lặng còn 6,1 giây. Cho máy nghe lại phim đã xuất: câu nhầm mất hẳn, các câu còn lại đủ chữ. Mới thử với một clip ghép giọng máy, chưa thử với người thật nói ngoài hiện trường.
+- Máy nghe (mô hình small) nhầm 3 trong 33 chữ của clip đó.
+- Xuất cùng lúc 9:16 và 16:9 cho phim 9 giây: 24,6–30,3 giây.
+- 66 bài kiểm thử đạt trên Linux. Bộ cài Windows chưa chạy lần nào.

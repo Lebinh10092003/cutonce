@@ -35,7 +35,7 @@ def cua_so(key_t: float, t0: float, t1: float, need: float) -> tuple[float, floa
 
 
 def tim_hinh(kho: Kho, mat, texts: list[str], need: float = 1.0, so: int = 6, moi_video: int = 2, tranh=(), trong: str = "",
-             de_nham=()) -> list[dict]:
+             de_nham=(), loc: set[str] | None = None) -> list[dict]:
     """`de_nham`: câu tả những cảnh trông giống mà KHÔNG phải cảnh cần tìm, ví dụ tìm úp rổ thì ghi "ném rổ ở sân tập"."""
     ids, mat_vec = kho.vectors()
     if not len(ids) or not texts:
@@ -49,6 +49,10 @@ def tim_hinh(kho: Kho, mat, texts: list[str], need: float = 1.0, so: int = 6, mo
     score = cham(texts) - (NHAM * cham(de_nham) if de_nham else 0)
     picked, kept_vecs, per_video, avoid = [], [], {}, set(tranh)
     order = np.argsort(-score)
+    if loc is not None:
+        # bỏ cảnh ngoài phạm vi trước khi duyệt: thư mục nhỏ trong kho lớn vẫn đủ ứng viên
+        ok = np.fromiter((r["id"] for r in kho.db.execute("SELECT id,video FROM shot") if r["video"] in loc), "int64")
+        order = order[np.isin(ids[order], ok)]
     # lượt đầu giữ đa dạng nguồn; kho chỉ có vài video dài (livestream) thì lượt sau nới ra cho đủ ứng viên
     for limit in dict.fromkeys((moi_video, max(moi_video, so))):
         for start in range(0, min(len(order), 4200), 200):
@@ -75,13 +79,15 @@ def tim_hinh(kho: Kho, mat, texts: list[str], need: float = 1.0, so: int = 6, mo
     return sorted(picked, key=lambda c: -c["diem"])
 
 
-def tim_loi(kho: Kho, text: str, need: float = 0, so: int = 6, moi_video: int = 3) -> list[dict]:
+def tim_loi(kho: Kho, text: str, need: float = 0, so: int = 6, moi_video: int = 3, loc: set[str] | None = None) -> list[dict]:
     words = list(dict.fromkeys(w for w in re.split(r"[^a-z0-9]+", khong_dau(text)) if w))
     if not words:
         return []
     rows = kho.db.execute(
         """SELECT s.*, v.path, v.dur, bm25(speech_fts) AS rank FROM speech_fts JOIN speech s ON s.id=speech_fts.rowid JOIN video v ON v.id=s.video
-           WHERE speech_fts MATCH ? ORDER BY rank LIMIT 200""", (" OR ".join(f'"{w}"' for w in words),)).fetchall()
+           WHERE speech_fts MATCH ? ORDER BY rank LIMIT ?""", (" OR ".join(f'"{w}"' for w in words), 200 if loc is None else 20_000)).fetchall()
+    if loc is not None:
+        rows = [r for r in rows if r["video"] in loc]
     exact = set(re.findall(r"\w+", text.lower()))
     rows.sort(key=lambda r: r["rank"] - len(exact & set(re.findall(r"\w+", r["text"].lower()))))  # đúng cả dấu thì đứng trước
     out, per_video = [], {}

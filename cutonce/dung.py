@@ -11,9 +11,9 @@ from pathlib import Path
 import numpy as np
 
 from .am import tron_het
-from .ban import FPS, KHO, moc, nang_cap, tong
+from .ban import cho_logo, FPS, KHO, moc, nang_cap, so_khung, tong
 from .chung import FFMPEG, Loi, chay, doc_json, ghi_json
-from .giong import lich, phu_de
+from .giong import lich, phu_de, phu_de_goc, viet_srt
 from .hinh import chia, dung_manh, loc_hinh, mau, nvenc
 from .quet import do as do_video
 from .tam import ghep
@@ -80,10 +80,28 @@ def do_anh(path: Path) -> dict:
         return {"w": img.width, "h": img.height, "dur": 3600.0, "fps": 30.0, "audio": False, "hdr": "", "anh": True}
 
 
-def dung(viec, giong: Path | None = None, nhac: Path | None = None, lufs: float = -12, luong: int = 0, thu: bool = False, ra: Path | None = None, cao: bool = False) -> dict:
+def moi_phu_de(viec, lock: dict, rows: list[dict]) -> list[tuple[float, float, str]]:
+    """Phụ đề của giọng đọc và của tiếng nói thật trong những cảnh giữ tiếng gốc. Hai bên không chồng lên nhau: có giọng đọc thì theo giọng đọc."""
+    if not lock.get("phu_de", True):
+        return []
+    subs = phu_de(rows)
+    if lock.get("phu_goc", True):
+        for d, f0 in zip(lock["doan"], moc(lock)):
+            if d["loai"] != "loi" or (d.get("doc") or "").strip():
+                continue
+            at, toc, end = f0 / FPS, d.get("toc", 1), f0 / FPS + so_khung(d) / FPS
+            for a, b, s in phu_de_goc(viec.tu_loi(d)):
+                a, b = max(at, at + (a - d["tu"]) / toc), min(end, at + (b - d["tu"]) / toc)
+                if b - a > .08 and not any(r["tu"] < b and r["den"] > a for r in rows):
+                    subs.append((round(a, 3), round(b, 3), s))
+    return sorted(subs)
+
+
+def dung(viec, giong: Path | None = None, nhac: Path | None = None, lufs: float = -12, luong: int = 0, thu: bool = False, ra: Path | None = None, cao: bool = False, khung: str | None = None) -> dict:
     if not viec.tep("duyet.json").exists():
         raise Loi(f"Chưa duyệt. Mở {viec.tep('bang-chon.html')} rồi chạy: cutonce duyet \"{viec.folder}\"")
     lock = nang_cap(doc_json(viec.tep("duyet.json")))
+    khung_goc, lock["khung"] = KHO.get(lock["khung"]), khung or lock["khung"]
     size = KHO.get(lock["khung"])
     if not size or not lock["doan"]:
         raise Loi(f"khung phải là một trong {', '.join(KHO)}" if not size else "Không còn nhịp nào để dựng.")
@@ -92,6 +110,12 @@ def dung(viec, giong: Path | None = None, nhac: Path | None = None, lufs: float 
     for d in lock["doan"]:
         d["nguon"] = ma_nguon(d)
     infos = _do_nguon(lock, viec.folder)
+    if khung and khung_goc:
+        for c in (c for t in lock["lop"] if t["id"] == "nd-logo" for c in t["clip"]):   # khung khác thì logo phải về đúng góc của khung đó
+            n, x, y = infos[c["nguon"]], c.get("x", 0), c.get("y", 0)
+            cu = cho_logo(n["w"], n["h"], khung_goc, c.get("co", 1), x < 0, y < 0)
+            if abs(cu[0] - x) < .02 and abs(cu[1] - y) < .02:
+                c["x"], c["y"] = cho_logo(n["w"], n["h"], KHO[khung], c.get("co", 1), x < 0, y < 0)
     begun = time.time()
     folder = viec.tep("doan")
     folder.mkdir(exist_ok=True)
@@ -99,7 +123,7 @@ def dung(viec, giong: Path | None = None, nhac: Path | None = None, lufs: float 
     rows, silent = lich(viec.folder, lock) if not giong else ([], [])
     if silent and not thu:
         raise Loi(f"Nhịp {', '.join(map(str, silent))} có lời đọc nhưng chưa đọc thành tiếng. Chạy: cutonce doc \"{viec.folder}\"")
-    subs = phu_de(rows) if rows and lock.get("phu_de", True) else []
+    subs = moi_phu_de(viec, lock, rows)
     wav = folder / f"tieng-{'thu' if thu else 'chinh'}.wav"
     # x264 tự dùng nhiều lõi: quá 2-4 mảnh một lúc chỉ tranh nhau
     with ThreadPoolExecutor(luong or (3 if nvenc() else min(4, max(2, (os.cpu_count() or 2) // 4)))) as pool:
@@ -132,6 +156,8 @@ def dung(viec, giong: Path | None = None, nhac: Path | None = None, lufs: float 
     except PermissionError as error:
         raise Loi(f"{out.name} đang mở ở chương trình khác. Đóng nó rồi dựng lại.") from error
     don(folder)
+    if not thu:
+        out.with_suffix(".srt").write_text(viet_srt(subs), encoding="utf-8") if subs else out.with_suffix(".srt").unlink(missing_ok=True)
     return {"tep": str(out), "lam_moi": sum(new for _, new in made), "dung_lai": sum(not new for _, new in made), "giay_video": round(total, 3),
             "giay_lam": round(time.time() - begun, 1), "loi": [] if ra else kiem(viec, out, lock, size, total, bool(noisy))}
 

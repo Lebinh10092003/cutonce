@@ -43,6 +43,17 @@ def khoa_noi_dung(path: Path) -> str:
     return digest.hexdigest()[:24]
 
 
+def chia_tu(t0: float, t1: float, text: str) -> list:
+    """Lời chép bằng bản cũ chỉ có mốc cả câu: chia cho từng chữ theo độ dài."""
+    words = text.split()
+    size, at, out = sum(len(w) + 2 for w in words) or 1, t0, []
+    for w in words:
+        end = at + (t1 - t0) * (len(w) + 2) / size
+        out.append([round(at, 3), round(end, 3), w])
+        at = end
+    return out
+
+
 class Kho:
     def __init__(self, folder: Path | None = None):
         self.folder = Path(folder or thu_muc_du_lieu())
@@ -50,6 +61,9 @@ class Kho:
         self.db = sqlite3.connect(self.folder / "kho.sqlite", timeout=60, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;" + SCHEMA)
+        if "words" not in {r[1] for r in self.db.execute("PRAGMA table_info(speech)")}:
+            with self.db:
+                self.db.execute("ALTER TABLE speech ADD COLUMN words TEXT")
         self._vec = None
 
     def close(self):
@@ -103,10 +117,23 @@ class Kho:
     def ghi_loi(self, key: str, segments: list[tuple[float, float, str]]) -> None:
         with self.db:
             self._xoa_loi(key)
-            for t0, t1, text in segments:
-                row = self.db.execute("INSERT INTO speech(video,t0,t1,text) VALUES(?,?,?,?)", (key, t0, t1, text)).lastrowid
+            for t0, t1, text, *words in segments:
+                row = self.db.execute("INSERT INTO speech(video,t0,t1,text,words) VALUES(?,?,?,?,?)", (key, t0, t1, text, json.dumps(words[0], ensure_ascii=False) if words else None)).lastrowid
                 self.db.execute("INSERT INTO speech_fts(rowid,text) VALUES(?,?)", (row, khong_dau(text)))
             self.db.execute("UPDATE video SET speech=1 WHERE id=?", (key,))
+
+    def cau(self, key: str) -> list[dict]:
+        """Lời của một video theo câu, mỗi câu có mốc từng chữ: [{"id", "t0", "t1", "tu": [[t0, t1, chữ], ...]}]."""
+        return [{"id": r["id"], "t0": r["t0"], "t1": r["t1"], "tu": json.loads(r["words"]) if r["words"] else chia_tu(r["t0"], r["t1"], r["text"])}
+                for r in self.db.execute("SELECT * FROM speech WHERE video=? ORDER BY t0", (key,))]
+
+    def sua_cau(self, row_id: int, words: list) -> None:
+        old = self.db.execute("SELECT text FROM speech WHERE id=?", (row_id,)).fetchone()
+        text = " ".join(w[2] for w in words if w[2])
+        with self.db:
+            self.db.execute("INSERT INTO speech_fts(speech_fts,rowid,text) VALUES('delete',?,?)", (row_id, khong_dau(old["text"])))
+            self.db.execute("UPDATE speech SET text=?, words=? WHERE id=?", (text, json.dumps(words, ensure_ascii=False), row_id))
+            self.db.execute("INSERT INTO speech_fts(rowid,text) VALUES(?,?)", (row_id, khong_dau(text)))
 
     # --- tìm ---
     def vectors(self):

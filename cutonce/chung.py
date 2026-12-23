@@ -8,8 +8,6 @@ import unicodedata
 from pathlib import Path
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-FFMPEG = os.environ.get("FFMPEG_PATH") or "ffmpeg"
-FFPROBE = os.environ.get("FFPROBE_PATH") or "ffprobe"
 
 
 class Loi(Exception):
@@ -21,6 +19,17 @@ def thu_muc_du_lieu() -> Path:
         return Path(named)
     base = os.environ.get("LOCALAPPDATA")
     return Path(base) / "CutOnce" if base else Path.home() / ".cutonce"
+
+
+def _cong_cu(name: str) -> str:
+    """Biến môi trường, rồi bản CutOnce tự tải, rồi bản trong PATH."""
+    if named := os.environ.get(f"{name.upper()}_PATH"):
+        return named
+    own = thu_muc_du_lieu() / "ffmpeg" / f"{name}.exe"
+    return str(own) if own.exists() else name
+
+
+FFMPEG, FFPROBE = _cong_cu("ffmpeg"), _cong_cu("ffprobe")
 
 
 def khong_dau(text: str) -> str:

@@ -57,7 +57,8 @@ def test_tim_them_xem_thu_roi_xuat(xuong):
     xuong.luu(st)
     assert xuong.xem_thu()["lam_moi"] == 1  # chỉ đoạn vừa sửa được dựng lại
     out = xuong.xuat()
-    assert Path(out["o_dau"]).is_file() and abs(do(Path(out["o_dau"]))["dur"] - 2) < .1
+    film = Path(out["o_dau"]) / out["cac_tep"][0]
+    assert film.is_file() and abs(do(film)["dur"] - 2) < .1
     assert len(doc_json(xuong.viec.tep("cat-nhanh.json"))) == 2
 
 

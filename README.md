@@ -12,9 +12,25 @@ Turn thousands of source videos into one edited video, using local search and th
 
 Không có API trả phí nào. Phần đọc, tìm và dựng chạy trên máy. Phần cần AI dùng gói Claude và Antigravity đã đăng nhập; mọi khoá API bị gỡ khỏi các lần gọi AI.
 
-## Cài (Windows)
+## Cài (Windows, không gõ lệnh)
 
-Cần Python 3.10 trở lên và FFmpeg trong PATH.
+1. Bấm **Code → Download ZIP** ở đầu trang này, giải nén.
+2. Bấm đúp `cai-dat.bat`. Nó tự tải Python riêng và FFmpeg, không cần quyền quản trị, không đụng tới Python đang có. Windows có thể hỏi lại vì tệp tải từ mạng.
+3. Bấm đúp biểu tượng **CutOnce** trên màn hình.
+
+Trang chủ mở trong trình duyệt. Vào **Kho nguồn**, chọn thư mục video, bấm **Bắt đầu nạp**. Lần nạp đầu tải thêm mô hình khoảng 970 MB. Gỡ: xoá `%LOCALAPPDATA%\CutOnce` và biểu tượng; video đã làm nằm ở `Videos\CutOnce`, không bị xoá theo.
+
+## Trang chủ
+
+- **Video của tôi:** tạo, nhân bản, đổi tên, xoá (vào `_da-xoa`, lấy lại được), xuất nhiều video một lượt.
+- **Kho nguồn:** thêm thư mục, chép lời nói, bỏ thư mục khỏi kho. Vẫn dựng được trong lúc nạp.
+- **Mẫu và làm hàng loạt:** giữ một video làm mẫu, viết `{{gia}}` ở chữ, lời đọc hay thẻ, rồi dán bảng từ Excel. Mỗi hàng thành một video; cột `canh1`, `canh2`… thay cảnh theo câu tả.
+- **Bộ nhận diện:** màu, phông, logo, màn kết, áp vào video bằng một nút.
+- **Riêng tư:** tắt hẳn AI bên ngoài, đánh dấu thư mục kín để AI không thấy, xem nhật ký đã gửi gì.
+
+## Cài bằng lệnh
+
+Cần Python 3.10 trở lên và FFmpeg trong PATH (Windows: `cutonce ffmpeg` tải giúp). `cutonce` không kèm gì sẽ mở trang chủ.
 
 ```powershell
 git clone <địa chỉ repo này> cutonce
@@ -79,8 +95,12 @@ cutonce xuong viec\tet     # mở trong trình duyệt; việc mới hay việc 
 - **Giọng đọc và phụ đề:** ghi lời ở từng cảnh, bấm Đọc lời; phụ đề chỉnh được cỡ, màu, phông, vị trí. Thêm phông: bỏ tệp .ttf vào thư mục `phong` trong thư mục kho.
 - **Thẻ đồ hoạ động:** 16 thẻ vẽ sẵn: con số chạy, danh sách, tên và chức danh, tiêu đề, so sánh, biểu đồ, vòng phần trăm, trích dẫn, bước, nút kêu gọi, cửa sổ lệnh, đếm ngược, khoanh tròn, mũi tên, thẻ giá, màn kết. Sửa chữ, màu, phông ngay trong trang.
 - **Chat với AI:** nhớ các lượt trước; sửa cảnh, chữ, lời đọc và thẻ, hoặc chỉ góp ý khi bạn hỏi. Mỗi lần gửi là một lần gọi, chỉ gửi chữ, hoàn tác được.
+- **Cắt bằng chữ:** bấm Chép lời ở một clip có người nói, chọn những chữ thừa rồi cắt bỏ, hoặc bỏ hết khoảng lặng một lần. Bấm đúp để sửa chữ máy nghe nhầm.
+- **Phụ đề:** từ giọng đọc và từ tiếng nói thật trong clip; nhập và xuất `.srt`.
+- **Tìm cảnh:** lọc theo thư mục và ngày, rê chuột để xem thử. Tệp nguồn không còn ở chỗ cũ thì cảnh được khoanh đỏ.
+- **Lịch sử:** quay về bản cũ, giữ tối đa 60 bản.
 - **Phím tắt:** J K L, I O, S, Delete, Ctrl + C X V D A Z. Danh sách đầy đủ ở nút Phím tắt.
-- **Xuất:** thường hoặc chất lượng cao, rồi tự kiểm màn đen, hình đứng, âm lượng.
+- **Xuất:** thường hoặc chất lượng cao, thêm khung dọc, ngang, vuông cùng lúc, rồi tự kiểm màn đen, hình đứng, âm lượng.
 
 Vì sao nhanh: phim được chia thành mảnh khoảng 3 giây và nhớ theo nội dung, sửa đâu chỉ dựng lại mảnh đó; tiếng trộn riêng nên chỉnh âm lượng không dựng lại hình.
 
@@ -112,10 +132,13 @@ Xem `vi-du/dan-y.json`. Mỗi nhịp có `giay`, `loai` (`hinh` hoặc `loi`), `
 
 - Hai loại cảnh trông gần giống nhau (úp rổ và ném rổ) dễ bị lẫn. Ghi cảnh dễ nhầm vào `de_nham` thì đỡ hẳn. Xem `docs/KET-QUA-DO.md`.
 - Lệnh gọi `claude` và `agy` viết theo tài liệu chính thức và đã thử với lệnh giả. **Chưa chạy với tài khoản thật.**
-- Kiểm thử tự động đạt trên Windows và Linux (không card đồ hoạ; phần gọi AI giả lập chỉ thử trên Linux). Chưa thử với card NVIDIA, với seek2mp4 trên Windows, hay với một kho lớn thật.
+- Kiểm thử tự động đạt trên Windows và Linux (không card đồ hoạ; phần gọi AI giả lập chỉ thử trên Linux). Bộ cài `cai-dat.bat` chưa chạy trên máy Windows của người dùng nào. Chưa thử với card NVIDIA, với seek2mp4 trên Windows, hay với một kho lớn thật.
 - Video HDR (HLG, PQ) được đổi về màu thường, mới thử với hình mẫu, chưa thử với clip iPhone thật. D-Log của DJI chưa được chỉnh màu.
-- Ảnh của các cảnh ứng viên được gửi cho Claude hoặc Antigravity để chọn. Kho có hình không được phép gửi đi thì dùng `--khong-ai`.
-- Thời điểm phụ đề ước theo độ dài chữ, không dò từng từ: lệch vài phần trăm giây, có chỗ tới khoảng 0,3 giây.
+- Ảnh của các cảnh ứng viên được gửi cho Claude hoặc Antigravity để chọn. Kho có hình không được phép gửi đi thì đánh dấu thư mục kín, bật chế độ riêng tư, hoặc dùng `--khong-ai`.
+- Phụ đề của giọng đọc ước theo độ dài chữ, không dò từng từ: lệch vài phần trăm giây, có chỗ tới khoảng 0,3 giây.
+- Máy nghe tiếng Việt vẫn nhầm chữ; đọc lại phụ đề trước khi xuất. Video chép lời từ bản 0.6 trở về trước chỉ có mốc từng câu: muốn cắt sát từng chữ thì bỏ thư mục khỏi kho rồi nạp lại.
+- Xuất thêm khung khác chỉ tự dời logo của bộ nhận diện; chữ và lớp khác giữ vị trí theo tỉ lệ, nên phải xem lại.
+- Chưa xuất được dự án sang CapCut hay Premiere, chưa có giao diện tiếng Anh, chống rung, LUT.
 - Tốc độ dưới 1× lặp lại khung hình, không nội suy thêm khung. Chưa có chuyển động theo điểm mốc (keyframe), xoá phông xanh, phát ngược khi xuất.
 - Công cụ không biết bản quyền. Video của người khác thì bạn phải tự kiểm quyền dùng.
 

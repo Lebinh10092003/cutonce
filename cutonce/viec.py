@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 
+from . import caidat
 from .ai import hoi
 from .chung import Loi, doc_json, dong_ho, ghi_json
 from .kho import Kho
@@ -59,6 +60,21 @@ class Viec:
     def __init__(self, kho: Kho, folder: Path, mat=None, bao=print):
         self.kho, self.folder, self.mat, self.bao = kho, Path(folder), mat, bao
         self.ten = self.folder.name
+        self.loc: set[str] | None = None  # phạm vi tìm; None là cả kho
+
+    def ngoai_ai(self) -> None:
+        """Trước mọi bước có AI: bỏ những thư mục kín ra khỏi phạm vi tìm."""
+        self.loc = caidat.loc_kho(self.kho, bo_kin=True)
+
+    def tu_loi(self, d: dict) -> list[list]:
+        """Từng chữ người ta nói trong khúc đang dùng của một cảnh, theo giây của video nguồn."""
+        if d.get("canh") is not None:
+            rows = self.kho.cau(d["video"])
+        else:
+            path = Path(str(d["tep"]) + ".loi.json")
+            path = path if path.is_absolute() else self.folder / path
+            rows = doc_json(path) if path.exists() else []
+        return [w for s in rows for w in s["tu"] if w[2] and w[0] >= d["tu"] - .12 and w[1] <= d["den"] + .12]
 
     def tep(self, name: str) -> Path:
         return self.folder / name
@@ -73,7 +89,7 @@ class Viec:
         if self.tep("dan-y.json").exists():
             raise Loi(f"{self.tep('dan-y.json')} đã có. Sửa tệp đó, hoặc xoá nó nếu muốn viết lại.")
         c = self.kho.dem()
-        folders = [r[0] for r in self.kho.db.execute("SELECT DISTINCT path FROM video WHERE status='xong' ORDER BY random() LIMIT 40")]
+        folders = [r[0] for r in self.kho.db.execute("SELECT DISTINCT path FROM video WHERE status='xong' ORDER BY random() LIMIT 400") if not caidat.la_kin(r[0])][:40]
         names = sorted({"/".join(Path(p).parts[-3:-1]) for p in folders})[:25]
         prompt = f"""Viết dàn ý cho video dài khoảng {seconds:g} giây, dựng từ kho {c['video']} video ({c['gio']:.1f} giờ, {c['canh']} cảnh, {c['chep_loi']} video đã chép lời).
 Vài thư mục trong kho: {'; '.join(names)}
@@ -102,10 +118,10 @@ phai_co / loai_tru: điều kiểm được bằng mắt trên một khung hình
                 page = trang(self.folder, b["trang"])
                 found = [{"canh": None, "video": f"html:{b['trang']}#{i}", "tep": str(page), "tu": 0, "den": round(float(b["giay"]), 3), "diem": 0, "loi": ""}]
             elif b["loai"] == "loi":
-                found = tim_loi(self.kho, b["loi"], b["giay"], so)
+                found = tim_loi(self.kho, b["loi"], b["giay"], so, loc=self.loc)
             else:
                 found = tim_hinh(self.kho, self.mat, [t for t in b["tim"] if t.strip()], b["giay"], so, trong=b.get("thu_muc", ""),
-                                 de_nham=[t for t in b.get("de_nham") or [] if t.strip()])
+                                 de_nham=[t for t in b.get("de_nham") or [] if t.strip()], loc=self.loc)
             if b["loai"] == "hinh" and found and max(c["tho"] for c in found) < CO_THAT:
                 self.bao(f"Nhịp {i}: kho nhiều khả năng KHÔNG CÓ cảnh này ({b['y'][:50]})")
             out.append({"nhip": i, "loai": b["loai"], "kho_thieu": bool(b["loai"] == "hinh" and (not found or max(c["tho"] for c in found) < CO_THAT)), "ung_vien": [{"ma": f"{i}{CHU_CAI[k]}", **c} for k, c in enumerate(found)]})

@@ -22,7 +22,7 @@ def _vector(mat, shots: list[dict]):
     return np.concatenate(parts)
 
 
-def nap(kho: Kho, folder: Path, mat, luong: int = 2, lai_hong: bool = False, bao=print, ky: bool = False) -> dict:
+def nap(kho: Kho, folder: Path, mat, luong: int = 2, lai_hong: bool = False, bao=print, ky: bool = False, dung=lambda: False) -> dict:
     """`mat` là Mat (hay thứ có .hinh/.ten). Giải mã chạy song song, phần tính vector một chỗ để không tranh card."""
     folder = Path(folder).resolve()
     if not folder.exists():
@@ -73,7 +73,7 @@ def nap(kho: Kho, folder: Path, mat, luong: int = 2, lai_hong: bool = False, bao
 
         def them():
             # chỉ đưa vào vài việc một lúc: khung hình của cả kho không nằm chờ trong bộ nhớ
-            while len(running) < max(1, luong) + 1 and (item := next(queue, None)):
+            while not dung() and len(running) < max(1, luong) + 1 and (item := next(queue, None)):
                 running[pool.submit(doc, item[1], ky)] = item
         them()
         while running:
@@ -102,12 +102,14 @@ def nap(kho: Kho, folder: Path, mat, luong: int = 2, lai_hong: bool = False, bao
     return count
 
 
-def chep_loi(kho: Kho, tai, chi: str | None = None, language: str | None = "vi", bao=print) -> tuple[int, int]:
+def chep_loi(kho: Kho, tai, chi: str | None = None, language: str | None = "vi", bao=print, dung=lambda: False) -> tuple[int, int]:
     """(số video chép được, số video hỏng)"""
     rows = kho.db.execute("SELECT id,path FROM video WHERE status='xong' AND audio=1 AND speech=0 AND path LIKE ? ORDER BY path",
                           (f"%{chi or ''}%",)).fetchall()
     bad = 0
     for i, row in enumerate(rows, 1):
+        if dung():
+            return i - 1 - bad, bad
         try:
             found = tai.chep(Path(row["path"]), language)
             kho.ghi_loi(row["id"], found)

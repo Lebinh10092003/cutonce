@@ -154,6 +154,70 @@ def lich(folder: Path, lock: dict) -> tuple[list[dict], list[int]]:
     return out, lost
 
 
+def nhom(words: list, chu=str) -> list[list]:
+    """Mỗi cụm tối đa 3 chữ, 20 ký tự, không để một chữ đứng lẻ. `chu` lấy chữ từ một phần tử."""
+    groups, k = [], 0
+    while k < len(words):
+        n = 3 if len(words) - k not in (2, 4) else 2
+        while n > 1 and len(" ".join(chu(w) for w in words[k:k + n])) > 20:
+            n -= 1
+        groups.append(words[k:k + n])
+        k += n
+    return groups
+
+
+def phu_de_goc(words: list[list]) -> list[tuple[float, float, str]]:
+    """Phụ đề từ tiếng nói thật: mốc lấy từ từng chữ máy nghe được. Ngắt ở dấu câu và ở chỗ nghỉ hơn 0,6 giây."""
+    out, part = [], []
+
+    def xong():
+        for g in nhom(part, lambda w: w[2]):
+            out.append([g[0][0], g[-1][1], " ".join(w[2] for w in g).rstrip(",.;:…")])
+        part.clear()
+    for w in words:
+        if part and w[0] - part[-1][1] > .6:
+            xong()
+        part.append(w)
+        if re.search(r"[,.!?;:…]$", w[2]):
+            xong()
+    xong()
+    for a, b in zip(out, out[1:]):       # chữ đứng tới khi chữ kế hiện, trừ khi người nói nghỉ lâu
+        a[1] = b[0] if b[0] - a[1] < .6 else a[1] + .25
+    return [(a, max(b, a + .12), s) for a, b, s in out if s]
+
+
+def viet_srt(subs: list[tuple[float, float, str]]) -> str:
+    """Gộp các cụm ngắn thành dòng dễ đọc, tối đa 42 ký tự, rồi ghi ra khuôn .srt."""
+    rows = []
+    for a, b, s in sorted(subs):
+        if rows and not (s[:1].isupper() and len(rows[-1][2]) > 11) and a - rows[-1][1] < .35 and len(rows[-1][2]) + len(s) < 42 and b - rows[-1][0] < 5:
+            rows[-1][1:] = [b, f"{rows[-1][2]} {s}"]
+        else:
+            rows.append([a, b, s])
+
+    def moc(t: float) -> str:
+        ms = round(t * 1000)
+        return f"{ms // 3_600_000:02d}:{ms // 60_000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+    return "".join(f"{i}\n{moc(a)} --> {moc(b)}\n{s}\n\n" for i, (a, b, s) in enumerate(rows, 1))
+
+
+def doc_srt(text: str) -> list[dict]:
+    """[{"bat", "dai", "chu"}] từ một tệp .srt hay .vtt."""
+    out = []
+    giay = lambda s: sum(float(x) * k for x, k in zip(reversed(s.replace(",", ".").split(":")), (1, 60, 3600)))
+    for block in re.split(r"\n\s*\n", text.replace("\r", "").lstrip("\ufeff")):
+        m = re.search(r"([\d:.,]+)\s*-->\s*([\d:.,]+)[^\n]*\n(.+)", block, re.S)
+        if m:
+            try:
+                a, b = giay(m[1]), giay(m[2])
+            except ValueError:
+                continue
+            line = re.sub(r"<[^>]+>|\{\\[^}]*\}", "", m[3]).strip()
+            if line and b > a:
+                out.append({"bat": round(a, 3), "dai": round(b - a, 3), "chu": line[:300]})
+    return out[:1000]
+
+
 def cum_chu(text: str) -> list[tuple[str, float]]:
     """Chia lời thành cụm phụ đề: theo dấu câu trước, rồi mỗi cụm tối đa 3 chữ, 20 ký tự, không để một chữ đứng lẻ. Kèm trọng số thời gian."""
     out = []
@@ -161,13 +225,7 @@ def cum_chu(text: str) -> list[tuple[str, float]]:
         words = phrase.split()
         if not words:
             continue
-        groups, k = [], 0
-        while k < len(words):
-            n = 3 if len(words) - k not in (2, 4) else 2
-            while n > 1 and len(" ".join(words[k:k + n])) > 20:
-                n -= 1
-            groups.append(words[k:k + n])
-            k += n
+        groups = nhom(words)
         for i, g in enumerate(groups):
             line = " ".join(g)
             pause = (3.0 if re.search(r"[.!?…\n]$", line) else 1.5 if re.search(r"[,;:]$", line) else 0) if i == len(groups) - 1 else 0

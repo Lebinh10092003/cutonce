@@ -20,7 +20,8 @@ class Tai:
         self.ten = model or ("turbo" if card else "small")
         self.model = WhisperModel(self.ten, device="cuda" if card else "cpu", compute_type="int8_float16" if card else "int8")
 
-    def chep(self, path: Path, language: str | None = "vi") -> list[tuple[float, float, str]]:
+    def chep(self, path: Path, language: str | None = "vi") -> list[tuple]:
+        """[(giây đầu, giây cuối, câu, [[giây đầu, giây cuối, chữ], ...]), ...]"""
         # ffmpeg đọc tiếng thay cho PyAV: PyAV 17 đổi cách gọi làm faster-whisper 1.x hỏng (gặp ngày 22/12/2026)
         done = chay([FFMPEG, "-v", "error", "-nostdin", "-i", path, "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-f", "s16le", "-"])
         if done.returncode or not done.stdout:
@@ -35,5 +36,5 @@ class Tai:
             # máy hay bịa lời khi chỉ có nhạc: câu máy không chắc thì bỏ, không để nó dẫn việc chọn cảnh đi sai
             sure = sum(w.probability for w in words) / len(words) if words else 0
             if text and sure >= 0.45:
-                out.append((round(words[0].start, 3), round(words[-1].end, 3), text))
+                out.append((round(words[0].start, 3), round(words[-1].end, 3), text, [[round(w.start, 3), round(w.end, 3), w.word.strip()] for w in words if w.word.strip()]))
         return out

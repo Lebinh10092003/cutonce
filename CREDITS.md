@@ -8,7 +8,8 @@ CutOnce is owned by Lê Văn Bình and was written with Claude (Anthropic). Ever
 | Thứ | Tác giả | Giấy phép | Dùng để |
 |---|---|---|---|
 | [seek2mp4](https://github.com/TongDucThanhNam/seek2mp4) 0.2.9 | Tong Duc Thanh Nam | Apache-2.0 | Dựng đoạn đồ hoạ HTML (`cutonce/web.py`), tải qua npm khi cần |
-| [FFmpeg](https://ffmpeg.org/legal.html) | FFmpeg developers | LGPL/GPL tuỳ bản cài | Giải mã, cắt, ghép, đổi màu, trộn tiếng |
+| [FFmpeg](https://ffmpeg.org/legal.html) | FFmpeg developers | LGPL/GPL tuỳ bản cài; bản tự tải trên Windows là [gyan.dev essentials](https://www.gyan.dev/ffmpeg/builds/), GPLv3 | Giải mã, cắt, ghép, đổi màu, trộn tiếng |
+| [uv](https://github.com/astral-sh/uv) | Astral | Apache-2.0 / MIT | Bộ cài Windows dùng để tải Python riêng và cài thư viện |
 | [Claude Code](https://code.claude.com/docs) | Anthropic | Điều khoản của Anthropic | AI lập dàn ý và chọn cảnh |
 | [Antigravity CLI](https://antigravity.google/terms) | Google | Điều khoản của Google | AI nhìn ảnh ghép |
 

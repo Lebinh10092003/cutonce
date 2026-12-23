@@ -104,3 +104,11 @@ def doi_lop(lock: dict, tai: float, them: float) -> None:
         for c in t["clip"]:
             if not c.get("het") and c["bat"] >= tai - 1e-3:
                 c["bat"] = round(c["bat"] + them, 3)
+
+
+def cho_logo(w: int, h: int, size: tuple[int, int], co: float, trai: bool, tren: bool) -> tuple[float, float]:
+    """Tâm của logo khi nằm sát một góc, theo phần của khung."""
+    W, H = size
+    k, le = min(W / w, H / h) * co, .045 * min(W, H)
+    x, y = .5 - w * k / W / 2 - le / W, .5 - h * k / H / 2 - le / H
+    return round(-x if trai else x, 4), round(-y if tren else y, 4)

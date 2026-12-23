@@ -247,8 +247,9 @@ def dung_manh(lock: dict, starts: list[int], manh: tuple[int, int, int], subs: l
         L.buoc.append(f"{old}{nen}xfade=transition={CHUYEN[c['kieu']]}:duration={k / FPS:.5f}:offset=0,format=yuv420p,trim=end_frame={frames}[x]")
         nen = "[x]"
     here = [[round(max(a - at / FPS, 0), 3), round(min(b - at / FPS, frames / FPS), 3), s] for a, b, s in subs if a < (at + frames) / FPS - .02 and b > at / FPS + .02]
+    ca_phim = starts[-1] + so_khung(lock["doan"][-1])
     over = [(x, max(a, at), min(a + n, at + frames), a, n) for t in reversed(lock.get("lop", [])) if not t.get("an") and t.get("loai") != "am" for x in t["clip"]
-            for a, n in [(round(x["bat"] * FPS), max(1, round(x["dai"] * FPS)))] if min(a + n, at + frames) > max(a, at) and (x["loai"] != "chu" or x["chu"].strip())]
+            for a, n in [(round(x["bat"] * FPS), max(1, ca_phim - round(x["bat"] * FPS) if x.get("het") else round(x["dai"] * FPS)))] if min(a + n, at + frames) > max(a, at) and (x["loai"] != "chu" or x["chu"].strip())]
     if thu and (over or here or d.get("chu")):
         # xem thử: hình nền nhớ riêng, nên sửa chữ hay lớp không phải mở lại video gốc
         base = _chay(L, nen, frames, i, d, folder, ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "18"], thu)[0]

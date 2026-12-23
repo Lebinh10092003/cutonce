@@ -1,4 +1,4 @@
-"""Dòng lệnh: cutonce nap | loi | tim | dan-y | chon | duyet | doc | dung | xuong | so"""
+"""Dòng lệnh: cutonce (trang chủ) | nap | loi | tim | dan-y | chon | duyet | doc | dung | xuong | so"""
 from __future__ import annotations
 
 import argparse
@@ -64,7 +64,14 @@ def main(argv=None) -> int:
     a.add_argument("viec", type=Path)
     s.add_parser("giong-cai", help="cài giọng đọc tiếng Việt VieNeu-TTS, chạy một lần")
     s.add_parser("so", help="kho có gì, đã tốn bao nhiêu token cho từng việc")
-    args = p.parse_args(argv)
+    a = s.add_parser("nha", help="mở trang chủ trong trình duyệt (cũng là lệnh mặc định khi gõ mỗi chữ cutonce)")
+    a.add_argument("--cong", type=int, default=8764)
+    a.add_argument("--khong-mo", action="store_true", help="không tự mở trình duyệt")
+    a.add_argument("--tu-tat", action="store_true", help="tự đóng khi không còn trang nào mở")
+    s.add_parser("ffmpeg", help="tải FFmpeg vào thư mục của CutOnce (Windows)")
+    args = p.parse_args(argv if argv is not None else sys.argv[1:] or ["nha"])
+    if args.lenh in ("nha", "ffmpeg"):
+        return _mo_dau(args)
     kho = Kho()
     try:
         if args.lenh == "xuong":
@@ -85,6 +92,40 @@ def main(argv=None) -> int:
         return 130
     finally:
         kho.close()
+
+
+def _mo_dau(args) -> int:
+    """Hai lệnh chạy trước khi mở kho. Mở bằng biểu tượng thì không có cửa sổ lệnh: lỗi phải hiện thành hộp thông báo."""
+    import shutil
+
+    from .caidat import tai_ffmpeg
+    from .chung import FFMPEG, thu_muc_du_lieu
+    an = sys.stderr is None
+    if an:  # pythonw không có chỗ in ra, thư viện nào in cũng sẽ hỏng: ghi vào tệp nhật ký
+        sys.stdout = sys.stderr = open(thu_muc_du_lieu() / "nhat-ky.txt", "w", encoding="utf-8", buffering=1)  # noqa: SIM115
+    try:
+        if args.lenh == "ffmpeg":
+            print(f"XONG: {tai_ffmpeg()}")
+            return 0
+        if not shutil.which(FFMPEG):
+            tai_ffmpeg()
+            import subprocess
+            return subprocess.call([sys.executable, "-m", "cutonce", *sys.argv[1:]])  # mở lại để nhận bản vừa tải
+        from .nha import mo_nha
+        mo_nha(args.cong, not args.khong_mo, args.tu_tat)
+        return 0
+    except KeyboardInterrupt:
+        return 0
+    except Exception as error:  # noqa: BLE001
+        if not isinstance(error, Loi) and not an:
+            raise
+        print(f"{type(error).__name__}: {error}", file=sys.stderr) if an else None
+        if not an:
+            print(f"LỖI: {error}", file=sys.stderr)
+        elif sys.platform == "win32":
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(0, str(error), "CutOnce", 0x10)
+        return 1
 
 
 def _doi(items: list[str]) -> dict[int, str]:
@@ -150,6 +191,8 @@ def _lam(args, kho: Kho) -> int:
         if args.dung_chon:
             v.nhan_chon(args.dung_chon)
         else:
+            if not args.khong_ai:
+                v.ngoai_ai()
             v.ung_vien(args.so)
             if args.chi_tim:
                 print(v.de_chon())

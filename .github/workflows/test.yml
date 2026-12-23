@@ -20,3 +20,20 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: pip install -e ".[test]"
       - run: python -m pytest -q
+  cai-dat:  # máy Windows như của người dùng: bấm bộ cài, mở bằng pythonw, trang chủ phải trả lời
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          .\cai-dat.ps1 -KhongMo
+          if ($LASTEXITCODE) { exit 1 }
+          & "$env:LOCALAPPDATA\CutOnce\app\py\Scripts\python.exe" -m cutonce ffmpeg
+          if (-not (Test-Path "$env:LOCALAPPDATA\CutOnce\ffmpeg\ffmpeg.exe")) { throw 'thiếu ffmpeg' }
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'CutOnce.lnk'))) { throw 'thiếu biểu tượng' }
+          & "$env:LOCALAPPDATA\CutOnce\app\py\Scripts\python.exe" -c "import tkinter, faster_whisper, onnxruntime, cv2"
+          if ($LASTEXITCODE) { exit 1 }
+          Start-Process "$env:LOCALAPPDATA\CutOnce\app\py\Scripts\pythonw.exe" '-m cutonce nha --khong-mo'
+          $ok = $false
+          foreach ($i in 1..40) { try { if ((Invoke-WebRequest http://127.0.0.1:8764/ -UseBasicParsing).Content -match 'CutOnce') { $ok = $true; break } } catch { Start-Sleep 1 } }
+          if (-not $ok) { Get-Content "$env:LOCALAPPDATA\CutOnce\nhat-ky.txt"; throw 'trang chủ không mở' }
